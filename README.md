@@ -25,6 +25,7 @@ The five images use Git LFS. A source ZIP or a checkout containing small `versio
 | Wi-Fi | NetworkManager detected up to 30 access points in the port tests. Those tests covered scanning only. |
 | Bluetooth | Unavailable in this build. The MediaTek transport module loads, but the stock kernel omits the Linux Bluetooth subsystem and virtual HCI device required by BlueZ and bluebinder. |
 | Cameras and rear torch | Owner reports that the camera and light do not work in this build. |
+| USB-C monitor | Direct DisplayPort output is unlikely on this board. The Type-C controller detected on the tested tablet is a Hynetek HUSB320. The stock kernel disables USB Power Delivery, DisplayPort Alt Mode and both MediaTek DisplayPort mux drivers. Mir exposes an external output but reported it disconnected. The internal display works in Lomiri. |
 
 Stock Android stays on A. Ubuntu starts on B using the stock 4.19.191 kernel and reads the original B vendor filesystem for the board drivers. Halium 12 matches the vendor API level (31). Android allocates storage once through its Dynamic System Updates (DSU) service. On startup, the Ubuntu ramdisk checks the live allocation against its own copy before creating a device-mapper volume. Ubuntu mounts its system read-only and its home read-write. No microSD is required. [Board startup scripts](build/ramdisk/onn) · [Upstream Ubuntu and Halium artifacts](docs/upstream-images.json)
 
