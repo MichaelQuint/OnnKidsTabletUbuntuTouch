@@ -1,0 +1,7 @@
+[Unit]
+Description=Control the onn rear light through the stock camera provider
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/onn-tablet-hardware/onn-torch.py
+StandardInput=socket
+StandardOutput=journal

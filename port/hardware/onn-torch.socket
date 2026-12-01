@@ -1,0 +1,7 @@
+[Unit]
+Description=Accept flashlight requests from the Lomiri power indicator
+
+[Socket]
+ListenFIFO=%t/onn-rear-torch
+SocketMode=0600
+RemoveOnStop=yes

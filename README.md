@@ -23,11 +23,33 @@ The five images use Git LFS. A source ZIP or a checkout containing small `versio
 | Display, touch and storage | Lomiri on the internal 800 × 1280 panel, Mali-G52 rendering, brightness control, touchscreen setup and persistent home verified. |
 | Sound and sensors | Owner reports working sound. The fuel gauge, charging, accelerometer and ambient-light sensor reported data. Microphone and long-duration suspend remain unverified. |
 | Wi-Fi | NetworkManager detected up to 30 access points in the port tests. Those tests covered scanning only. |
-| Bluetooth | Unavailable in this build. The MediaTek transport module loads, but the stock kernel omits the Linux Bluetooth subsystem and virtual HCI device required by BlueZ and bluebinder. |
-| Cameras and rear torch | Owner reports that the camera and light do not work in this build. |
+| Bluetooth | Pairing is unavailable. The stock kernel lacks Bluetooth sockets and virtual HCI. The hardware update stops the bridge from restarting continuously while the HCI device is absent. |
+| Cameras and rear torch | With the hardware update below, the rear and front cameras produced decodable 2560 × 1920 and 1600 × 1200 JPEGs. Lomiri’s flashlight control switched the physical enable line on and off. |
 | USB-C monitor | Direct DisplayPort output is unlikely on this board. The Type-C controller detected on the tested tablet is a Hynetek HUSB320. The stock kernel disables USB Power Delivery, DisplayPort Alt Mode and both MediaTek DisplayPort mux drivers. Mir exposes an external output but reported it disconnected. The internal display works in Lomiri. |
 
 Stock Android stays on A. Ubuntu starts on B using the stock 4.19.191 kernel and reads the original B vendor filesystem for the board drivers. Halium 12 matches the vendor API level (31). Android allocates storage once through its Dynamic System Updates (DSU) service. On startup, the Ubuntu ramdisk checks the live allocation against its own copy before creating a device-mapper volume. Ubuntu mounts its system read-only and its home read-write. No microSD is required. [Board startup scripts](build/ramdisk/onn) · [Upstream Ubuntu and Halium artifacts](docs/upstream-images.json)
+
+## Camera and flashlight update for installed tablets
+
+The published base images are the original cold-boot-tested set. Apply this update after setting up Ubuntu Touch. It also works on an existing installation. Close Camera first. With Developer Mode enabled, run these commands from the repository on the connected computer. The final command prompts on the terminal for the tablet user's password or PIN.
+
+```sh
+SERIAL=your_tablet_serial
+adb -s "$SERIAL" shell mkdir -p /home/phablet/.cache/onn-hardware
+adb -s "$SERIAL" push port/hardware/. /home/phablet/.cache/onn-hardware/
+adb -s "$SERIAL" shell sh /home/phablet/.cache/onn-hardware/install.sh
+adb -s "$SERIAL" shell -t sudo sh /home/phablet/.cache/onn-hardware/wait-for-bluetooth.sh
+```
+
+Open **Camera** from the app drawer. The Camera 4.2.1 launcher now selects the installed GStreamer player for playback. The Android camera backend still supplies the viewfinder and captures. The previous crash occurred when the shutter sound's player tried to create a video buffer for the camera preview. This setting applies only to Camera 4.2.1. Check the launcher unit name before carrying it forward to a new Camera version.
+
+Open the **Battery** indicator and toggle **Flashlight**. The indicator sends the request to a user service that calls the MediaTek camera provider on the rear camera. On the tested tablet, GPIO 6 on the AW3641E flash driver changed from low to high and back to low. These session settings are stored in the Ubuntu user's home directory. [Camera and flashlight installer](port/hardware/install.sh) · [Torch service implementation](port/hardware/onn-torch.py)
+
+Both sensors produced decodable images again after a normal reboot, and the flashlight enable pin repeated the same on/off transition. A short recording produced an MP4 with H.264 video and AAC audio. The recorder sometimes hung while starting or stopping a clip, including after a camera service restart. Video recording remains unreliable. Optical flash intensity has not been measured.
+
+The Bluetooth step keeps the bridge idle until `/dev/vhci` appears. The stock MediaTek transport and firmware are present. A rebuild against the closest public kernel had matching module version and layout signatures, but `bluetooth.ko` disagreed on `__get_task_comm` and `hci_vhci.ko` disagreed on `nonseekable_open`. Pairing still requires a compatible Linux Bluetooth subsystem. [Bluetooth service configuration](port/hardware/wait-for-bluetooth.sh)
+
+To remove these updates, run the same two tablet-side scripts with `--remove`, using `sudo` only for `wait-for-bluetooth.sh`, then reopen Camera.
 
 ## 1. Get the package and check compatibility
 
@@ -140,7 +162,7 @@ python port/send-usb-test.py --install-kernel-root images/ubuntu.ext4.gz
 python tools/start-slot-b.py --serial "$SERIAL" local/boot/ubuntu-boot.img
 ```
 
-Finish Ubuntu Touch setup and reboot once. The port records the first Lomiri boot and marks B successful through the boot-control HAL after a second boot with a writable home and a working graphical session. To verify the result yourself, disconnect USB, power the tablet off and back on, and check that your setup is retained. The tested installation had about 3.07 GB available after setup. The normal boot image has no USB loader or diagnostic restart timer.
+Finish Ubuntu Touch setup and reboot once. Apply the [camera and flashlight update](#camera-and-flashlight-update-for-installed-tablets) to enable both cameras and the rear light. The port records the first Lomiri boot and marks B successful through the boot-control HAL after a second boot with a writable home and a working graphical session. To verify the result yourself, disconnect USB, power the tablet off and back on, and check that your setup is retained. The tested installation had about 3.07 GB available after setup. The normal boot image has no USB loader or diagnostic restart timer.
 
 If a hash, slot, filesystem or allocation check fails, record the first error and return to A. Recreating the DSU, discarding it, resetting Android or changing the stock layout invalidates the saved mapping and can erase Ubuntu data. Preserve the allocation while using Android. Leave the bootloader unlocked while custom images are installed.
 
