@@ -31,7 +31,7 @@ Stock Android stays on A. Ubuntu starts on B using the stock 4.19.191 kernel and
 
 ## Camera and flashlight update for installed tablets
 
-The published base images are the original cold-boot-tested set. Apply this update after setting up Ubuntu Touch. It also works on an existing installation. Close Camera first. With Developer Mode enabled, run these commands from the repository on the connected computer. The final command prompts on the terminal for the tablet user's password or PIN.
+The published base images are the original cold-boot-tested set. Apply this update after setting up Ubuntu Touch. It also works on an existing installation. Close Camera first. With Developer Mode enabled, run these commands from the repository on the connected computer. The privileged steps prompt for the tablet user's password or PIN. Reboot Ubuntu Touch after the recorder update.
 
 ```sh
 SERIAL=your_tablet_serial
@@ -39,6 +39,7 @@ adb -s "$SERIAL" shell mkdir -p /home/phablet/.cache/onn-hardware
 adb -s "$SERIAL" push port/hardware/. /home/phablet/.cache/onn-hardware/
 adb -s "$SERIAL" shell sh /home/phablet/.cache/onn-hardware/install.sh
 adb -s "$SERIAL" shell -t sudo sh /home/phablet/.cache/onn-hardware/wait-for-bluetooth.sh
+adb -s "$SERIAL" shell -t sudo sh /home/phablet/.cache/onn-hardware/update-recorder.sh
 ```
 
 If the tablet exposes its USB network interface, the same update can be installed over SSH. The tested Ubuntu Touch USB connection used the address and port below. Run these commands on the computer with the tablet connected.
@@ -47,18 +48,26 @@ If the tablet exposes its USB network interface, the same update can be installe
 TABLET=phablet@10.15.19.82
 ssh -p 8022 "$TABLET" 'mkdir -p ~/.cache/onn-hardware'
 scp -P 8022 port/hardware/* "$TABLET:.cache/onn-hardware/"
-ssh -t -p 8022 "$TABLET" 'sh ~/.cache/onn-hardware/install.sh && sudo sh ~/.cache/onn-hardware/wait-for-bluetooth.sh'
+ssh -t -p 8022 "$TABLET" 'sh ~/.cache/onn-hardware/install.sh && sudo sh ~/.cache/onn-hardware/wait-for-bluetooth.sh && sudo sh ~/.cache/onn-hardware/update-recorder.sh'
 ```
 
 Open **Camera** from the app drawer. The Camera 4.2.1 launcher now selects the installed GStreamer player for playback. The Android camera backend still supplies the viewfinder and captures. The previous crash occurred when the shutter sound's player tried to create a video buffer for the camera preview. This setting applies only to Camera 4.2.1. Check the launcher unit name before carrying it forward to a new Camera version.
 
 Open the **Battery** indicator and toggle **Flashlight**. The indicator sends the request to a user service that calls the MediaTek camera provider on the rear camera. On the tested tablet, GPIO 6 on the AW3641E flash driver changed from low to high and back to low. These session settings are stored in the Ubuntu user's home directory. [Camera and flashlight installer](port/hardware/install.sh) · [Torch service implementation](port/hardware/onn-torch.py)
 
-Both sensors produced decodable images again after a normal reboot, and the flashlight enable pin repeated the same on/off transition. A short recording produced an MP4 with H.264 video and AAC audio. The recorder sometimes hung while starting or stopping a clip, including after a camera service restart. Video recording remains unreliable. Optical flash intensity has not been measured.
+Both sensors produced decodable photos after a normal reboot, and the flashlight enable pin repeated the same on/off transition. Optical flash intensity has not been measured.
+
+**Video recording.** Halium uses PulseAudio and skips acquiring an Android audio session. When Camera stopped recording, the Android recorder still tried to release that session and waited for the absent AudioFlinger service. The recorder update loads a small compatibility library only in the 32-bit camera service. After reboot, both cameras recorded and stopped on repeated tests. The H.264 frames and AAC audio decoded on the tablet, and the decoded audio reproduced a 440 Hz test signal. The 720p rear clips had shorter audio tracks. One measured 9.51 seconds of video and 8.15 seconds of audio, and the longer clip measured 19.34 and 16.82 seconds. Expect audio sync issues on this build. These tests used a synthetic audio source. The acoustic microphone still needs a physical test. [Halium recorder source patch](https://github.com/Halium/hybris-patches/blob/halium-12.0/frameworks/av/0005-halium-Enable-video-and-audio-recording-from-camera.patch) · [Camera service compatibility source](port/hardware/camera-session.cpp)
+
+The recorder installer checks the original Halium image hash, prepares a copy on internal storage, runs an ext4 check and selects the new file atomically. Allow roughly 460 MiB of free space. It keeps the original alongside the update. To rebuild the bundled library with Android NDK r28c, run this command from the repository root with the NDK LLVM bin directory on your PATH.
+
+```sh
+clang --target=armv7a-linux-androideabi31 -Oz -fPIC -shared -nostdlib -fno-exceptions -fno-rtti -fuse-ld=lld -Wl,-soname,libonn-camera-session.so -Wl,--no-undefined -o port/hardware/libonn-camera-session.so port/hardware/camera-session.cpp
+```
 
 The Bluetooth step keeps the bridge idle until `/dev/vhci` appears. The stock MediaTek transport and firmware are present. A rebuild against the closest public kernel had matching module version and layout signatures, but `bluetooth.ko` disagreed on `__get_task_comm` and `hci_vhci.ko` disagreed on `nonseekable_open`. Pairing still requires a compatible Linux Bluetooth subsystem. [Bluetooth service configuration](port/hardware/wait-for-bluetooth.sh)
 
-To remove these updates, run the same two tablet-side scripts with `--remove`, using `sudo` only for `wait-for-bluetooth.sh`, then reopen Camera.
+To restore the original recorder, run `sudo sh update-recorder.sh --restore` from the tablet-side update directory and reboot. To remove the camera launcher, flashlight and Bluetooth settings, run `sh install.sh --remove` and `sudo sh wait-for-bluetooth.sh --remove` in that directory.
 
 ## 1. Get the package and check compatibility
 
