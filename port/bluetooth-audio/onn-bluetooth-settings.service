@@ -1,0 +1,25 @@
+[Unit]
+Description=Expose the onn Bluetooth audio adapter to Ubuntu Touch
+After=onn-bluetooth-radio.service dbus.service
+Requires=onn-bluetooth-radio.service
+PartOf=onn-bluetooth-radio.service
+ConditionPathExists=!/dev/vhci
+
+[Service]
+Type=notify
+TimeoutStartSec=30
+ExecStart=/usr/bin/python3 -I -B -u /userdata/onn-bluetooth-audio/program/settings-service.py /run/onn-bluetooth-audio/system.sock
+SupplementaryGroups=bluetooth
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

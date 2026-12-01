@@ -13,8 +13,9 @@ This community port boots Ubuntu Touch 24.04.5 LTS with the Lomiri touch interfa
 | [Installer runtime](images/ubuntu.squashfs) | Temporary Ubuntu environment used to write and verify the seed. |
 | [Allocation reader](images/allocation-reader.img) | Temporary slot B boot image that reads Android's allocation record over USB. |
 | [Tested slot B boot image](images/tested-boot_b.img) | Exact image from the successful unplugged boot. The builder extracts the original kernel, device tree and base ramdisk from it. Its storage map belongs to the original installation. **Always build the final boot image for your own allocation**, even on the same tablet after a reset. |
+| [Bluetooth stereo runtime](images/bluetooth-audio-runtime.tar.gz) | In-place audio update for an existing installation. Includes the Bluetooth kernel and services used by the tablet's physical MediaTek radio. |
 
-The five images use Git LFS. A source ZIP or a checkout containing small `version https://git-lfs.github.com/spec/v1` files is missing the image data. [SHA-256 checksums](images/SHA256SUMS)
+The installation images and Bluetooth runtime use Git LFS. A source ZIP or a checkout containing small `version https://git-lfs.github.com/spec/v1` files is missing the image data. [SHA-256 checksums](images/SHA256SUMS)
 
 ## Hardware and software
 
@@ -23,7 +24,7 @@ The five images use Git LFS. A source ZIP or a checkout containing small `versio
 | Display, touch and storage | Lomiri on the internal 800 × 1280 panel, Mali-G52 rendering, brightness control, touchscreen setup and persistent home verified. |
 | Sound and sensors | Owner reports working sound. The fuel gauge, charging, accelerometer and ambient-light sensor reported data. Microphone and long-duration suspend remain unverified. |
 | Wi-Fi | NetworkManager detected up to 30 access points in the port tests. Those tests covered scanning only. |
-| Bluetooth | Pairing is unavailable. The stock kernel lacks Bluetooth sockets and virtual HCI. The hardware update stops the bridge from restarting continuously while the HCI device is absent. |
+| Bluetooth | Optional stereo update. Ubuntu's Bluetooth controls power the MediaTek radio and discover nearby devices. The SBC audio path passed a simulated-speaker test. Playback on a physical accessory awaits confirmation. |
 | Cameras and rear torch | With the hardware update below, the rear and front cameras produced decodable 2560 × 1920 and 1600 × 1200 JPEGs. Lomiri’s flashlight control switched the physical enable line on and off. |
 | USB-C monitor | Direct DisplayPort output is unlikely on this board. The Type-C controller detected on the tested tablet is a Hynetek HUSB320. The stock kernel disables USB Power Delivery, DisplayPort Alt Mode and both MediaTek DisplayPort mux drivers. Mir exposes an external output but reported it disconnected. The internal display works in Lomiri. |
 
@@ -65,7 +66,7 @@ The recorder installer checks the original Halium image hash, prepares a copy on
 clang --target=armv7a-linux-androideabi31 -Oz -fPIC -shared -nostdlib -fno-exceptions -fno-rtti -fuse-ld=lld -Wl,-soname,libonn-camera-session.so -Wl,--no-undefined -o port/hardware/libonn-camera-session.so port/hardware/camera-session.cpp
 ```
 
-The Bluetooth step keeps the bridge idle until `/dev/vhci` appears. The stock MediaTek transport and firmware are present. A rebuild against the closest public kernel had matching module version and layout signatures, but `bluetooth.ko` disagreed on `__get_task_comm` and `hci_vhci.ko` disagreed on `nonseekable_open`. Pairing still requires a compatible Linux Bluetooth subsystem. [Bluetooth service configuration](port/hardware/wait-for-bluetooth.sh)
+The native bridge waits for a compatible kernel to provide `/dev/vhci`. The stereo update uses the board's existing MediaTek firmware. [Native bridge configuration](port/hardware/wait-for-bluetooth.sh) and [Bluetooth stereo installation and tests](port/bluetooth-audio/README.md).
 
 To restore the original recorder, run `sudo sh update-recorder.sh --restore` from the tablet-side update directory and reboot. To remove the camera launcher, flashlight and Bluetooth settings, run `sh install.sh --remove` and `sudo sh wait-for-bluetooth.sh --remove` in that directory.
 

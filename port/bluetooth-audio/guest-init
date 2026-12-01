@@ -1,0 +1,69 @@
+#!/bin/sh
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /run
+mkdir -p /dev/pts /run/dbus /var/lib/dbus /var/lib/bluetooth
+mount -t devpts devpts /dev/pts
+for name in virtio_mmio virtio_console virtio_blk virtio_rng ext4 rfkill bluetooth hci_uart ecdh_generic algif_hash cmac; do modprobe "$name" 2>/dev/null || :; done
+exec >/dev/hvc0 2>&1
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in onn_epoch=*) date -u -s "@${arg#onn_epoch=}" >/dev/null 2>&1 || : ;; esac
+done
+echo "Starting Bluetooth audio"
+mount -o sync,nosuid,nodev,noexec /dev/vda /var/lib/bluetooth || { echo 'Pairing storage unavailable'; poweroff -f; }
+getent passwd messagebus >/dev/null || { addgroup -S messagebus; adduser -S -D -H -G messagebus messagebus; }
+dbus-uuidgen --ensure
+dbus-daemon --system --fork --nopidfile || exit 1
+for f in /sys/class/virtio-ports/*/name; do
+    [ -r "$f" ] || continue
+    port=/dev/$(basename "$(dirname "$f")")
+    case "$(cat "$f")" in
+        ubuntu.bluetooth.system)
+            (while :; do socat OPEN:"$port" UNIX-CONNECT:/run/dbus/system_bus_socket; sleep 1; done) &
+            ;;
+        ubuntu.bluetooth.audio) audioport=$port ;;
+    esac
+done
+btattach -B /dev/ttyAMA0 -P h4 -S 115200 -N &
+/usr/lib/bluetooth/bluetoothd -n --noplugin=network,sap &
+adapter_property() {
+    dbus-send --system --print-reply --dest=org.bluez /org/bluez/hci0 org.freedesktop.DBus.Properties.Get string:org.bluez.Adapter1 "string:$1" 2>/dev/null
+}
+i=0
+until adapter_property Powered >/dev/null; do
+    i=$((i+1)); [ "$i" -lt 45 ] || { echo 'Adapter initialization timed out'; poweroff -f; }
+    sleep 1
+done
+mkdir -p /usr/var/lib/bluealsa
+bluealsa --codec=-AAC -p a2dp-source --a2dp-force-audio-cd &
+i=0
+until adapter_property UUIDs | grep -q '0000110a-0000-1000-8000-00805f9b34fb'; do
+    i=$((i+1)); [ "$i" -lt 40 ] || { echo 'Stereo registration timed out'; poweroff -f; }
+    sleep 1
+done
+echo 'Bluetooth audio services started'
+play_pcm() {
+    pcm=$1
+    case "$pcm" in /org/bluealsa/*/a2dpsrc/sink) ;; *) return ;; esac
+    info=$(bluealsa-cli info "$pcm") || return
+    rate=$(printf '%s\n' "$info" | awk '$1=="Sampling:"{print $2}')
+    channels=$(printf '%s\n' "$info" | awk '$1=="Channels:"{print $2}')
+    format=$(printf '%s\n' "$info" | awk '$1=="Format:"{print $2}')
+    if [ "$format" = S16_LE ] && [ "$channels" = 2 ] && { [ "$rate" = 44100 ] || [ "$rate" = 48000 ]; }; then
+        if printf 'READY %s\n' "$rate" > "$audioport"; then
+            bluealsa-cli open "$pcm" < "$audioport"
+            printf 'STOP\n' > "$audioport"
+        fi
+    fi
+}
+while :; do
+    bluealsa-cli monitor | while read -r event path; do
+        case "$event" in
+            ServiceRunning) first=$(bluealsa-cli -q list-pcms | grep -m1 '/a2dpsrc/sink$'); [ -z "$first" ] || play_pcm "$first" ;;
+            PCMAdded) play_pcm "$path" ;;
+        esac
+    done
+    sleep 2
+done

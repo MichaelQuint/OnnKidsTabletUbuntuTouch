@@ -1,0 +1,31 @@
+[Unit]
+Description=MediaTek Bluetooth radio for onn 100135794
+After=local-fs.target lxc-android-config.service
+RequiresMountsFor=/userdata/onn-bluetooth-audio
+ConditionPathExists=!/dev/vhci
+StartLimitIntervalSec=180
+StartLimitBurst=4
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=phablet
+Group=bluetooth
+RuntimeDirectory=onn-bluetooth-audio
+RuntimeDirectoryMode=0750
+UMask=0077
+ExecStart=/bin/bash /userdata/onn-bluetooth-audio/program/radio-runtime.sh
+TimeoutStartSec=100
+TimeoutStopSec=12
+Restart=on-failure
+RestartSec=8
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/userdata/onn-bluetooth-audio/state
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

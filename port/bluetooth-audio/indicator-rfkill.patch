@@ -1,0 +1,14 @@
+diff --git a/src/bluez.vala b/src/bluez.vala
+index 353b1a2..761b66b 100644
+--- a/src/bluez.vala
++++ b/src/bluez.vala
+@@ -39 +39 @@ public class Bluez: Bluetooth, Object
+-  private KillSwitch killswitch = new RfKillSwitch ();
++  private KillSwitch? killswitch = null;
+diff --git a/src/main.vala b/src/main.vala
+index f2af2a9..7067ffc 100644
+--- a/src/main.vala
++++ b/src/main.vala
+@@ -29 +29 @@ public static int main (string[] args)
+-  var bluetooth = new Bluez (null);
++  var bluetooth = new Bluez (new RfKillSwitch ());

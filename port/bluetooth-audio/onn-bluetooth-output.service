@@ -1,0 +1,12 @@
+[Unit]
+Description=Route Ubuntu Touch stereo audio to paired Bluetooth speakers
+PartOf=graphical-session.target
+After=pulseaudio.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B -u /userdata/onn-bluetooth-audio/program/audio-output.py /run/onn-bluetooth-audio/audio.sock
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
