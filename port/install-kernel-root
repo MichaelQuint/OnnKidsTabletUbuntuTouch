@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+. /onn/storage
+. /onn/usb-transfer
+open_usb 'ONN-UT INSTALL KERNEL ROOT'
+echo "$tty" >/run/onn-usb-test-tty
+/onn/prepare-mappings
+vol=/dev/mapper/onn_ubuntu_b
+test "$(blockdev --getsize64 "$vol")" = 8589934592
+test "$(blkid -p -s UUID -o value "$vol")" = d0abf14b-c235-4807-bb30-075c15d01b94
+test "$(blkid -p -s LABEL -o value "$vol")" = ONN-UT-DATA
+e2fsck -fn "$vol" >&3 2>&1
+mkdir -p /tmpmnt /target-dir
+mount -t ext4 -o rw,nodev,nosuid,errors=remount-ro "$vol" /target-dir
+test "$(cat /target-dir/.onn-volume)" = onn-100135794-ubuntu-touch-v1
+test -d /target-dir/images && test ! -L /target-dir/images
+target=/target-dir/images/ubuntu.ext4
+test ! -e "$target" && test ! -L "$target"
+test "$(df -Pk /target-dir | tail -1 | awk '{print $4}')" -ge 4020000
+mount -t tmpfs -o size=1350M,nosuid,nodev tmpfs /tmpmnt
+mkdir /tmpmnt/images
+receive kernel-root.img.gz 1260009267 660e619d249add0b321409532d0b16dd6a3314f6b864fc3f6a08bca70150fc36
+stage=$(mktemp /target-dir/images/.ubuntu.ext4.XXXXXX)
+trap 'if [ -n "$stage" ]; then rm -f "$stage"; fi' EXIT
+/bin/busybox gzip -dc /tmpmnt/images/kernel-root.img.gz > "$stage"
+test "$(stat -c %s "$stage")" = 3984064512
+chmod 0444 "$stage"
+sync
+test "$(sha256sum "$stage" | cut -d ' ' -f1)" = 50357b55d603844bc7adde09567f9c7d46bd8a216ef4c8555b83aa395b044780
+ln "$stage" "$target"
+rm "$stage"; stage=''
+sync
+umount /target-dir
+e2fsck -fn "$vol" >&3 2>&1
+blockdev --flushbufs "$vol"
+mount -t ext4 -o ro,noload,nodev,nosuid "$vol" /target-dir
+test "$(sha256sum "$target" | cut -d ' ' -f1)" = 50357b55d603844bc7adde09567f9c7d46bd8a216ef4c8555b83aa395b044780
+umount /target-dir
+echo 'ONN-UT ROOT VERIFIED' >&3
+sleep 2

@@ -1,0 +1,8 @@
+[Unit]
+Description=Grow the dedicated onn Ubuntu filesystem to its allocated size
+After=local-fs.target
+RequiresMountsFor=/userdata
+ConditionPathExists=/dev/mapper/onn_ubuntu_b
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/resize2fs /dev/mapper/onn_ubuntu_b

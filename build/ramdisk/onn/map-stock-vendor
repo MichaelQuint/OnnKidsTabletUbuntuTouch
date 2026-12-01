@@ -1,0 +1,24 @@
+#!/bin/sh
+# Map the stock vendor read-only. Geometry and extent come from lpdump slot 1.
+set -eu
+case "$1" in
+    /dev/mmcblk0p44)
+        grep -qx PARTNAME=super /sys/class/block/mmcblk0p44/uevent
+        ;;
+    /dev/vd[a-e])
+        grep -qw 'onn.storage_test=1' /proc/cmdline
+        tr '\000' '\n' </proc/device-tree/compatible | grep -qx 'linux,dummy-virt'
+        test "$(blockdev --getro "$1")" = 1
+        ;;
+    *) exit 1;;
+esac
+test "$(blockdev --getsize64 "$1")" = 8589934592
+prefix=$(dd if="$1" bs=4096 count=128 2>/dev/null | sha256sum)
+test "${prefix%% *}" = 418c72bf3edb08d7d4e68d6d2e7b54bb860a6795fda03734190efa872832613f
+test ! -e /dev/mapper/vendor_b
+dmsetup create vendor_b --readonly --table "0 842592 linear $1 8718336"
+dmsetup mknodes vendor_b
+test "$(blockdev --getro /dev/mapper/vendor_b)" = 1
+test "$(blockdev --getsize64 /dev/mapper/vendor_b)" = 431407104
+digest=$(sha256sum /dev/mapper/vendor_b)
+test "${digest%% *}" = 9779023e40f6dbad54f335a5c6e199fbe04089122bc652d34e0f77f564da654d

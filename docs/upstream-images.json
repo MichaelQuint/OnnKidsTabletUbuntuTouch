@@ -1,0 +1,14 @@
+[
+  {
+    "name": "ubuntu-touch-android9plus-rootfs-arm64.tar.gz",
+    "url": "https://ci.ubports.com/job/ubuntu-touch-rootfs/job/ubports%252F24.04-2.x/179/artifact/ubuntu-touch-android9plus-rootfs-arm64.tar.gz",
+    "bytes": 971763049,
+    "sha256": "bd6dcae129e3b4ce31ceaa1a3f8b7c49a1e624e02e1e1e3b52f41d227cdcaaa6"
+  },
+  {
+    "name": "halium_halium_arm64.tar.xz",
+    "url": "https://ci.ubports.com/job/UBportsCommunityPortsJenkinsCI/job/ubports%252Fporting%252Fcommunity-ports%252Fjenkins-ci%252Fgeneric_arm64/job/halium-12.0/1360/artifact/halium_halium_arm64.tar.xz",
+    "bytes": 147415332,
+    "sha256": "44d33327c659b044f98d6546149e6155d37868d4ea2be8c1fd45ab0ea20b1364"
+  }
+]

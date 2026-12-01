@@ -1,0 +1,9 @@
+/onn/prepare-board-userspace "$rootmnt" || { . /onn/storage; wm_stop 'board userspace setup failed'; }
+mkdir -p /run/systemd/system/multi-user.target.wants
+cp /onn/grow.service /run/systemd/system/onn-grow.service
+ln -s ../onn-grow.service /run/systemd/system/multi-user.target.wants/onn-grow.service
+cp /onn/confirm-installed-slot /run/onn-confirm-installed-slot
+cp /onn/confirm.service /run/systemd/system/onn-confirm-installed-slot.service
+ln -s ../onn-confirm-installed-slot.service /run/systemd/system/multi-user.target.wants/onn-confirm-installed-slot.service
+/scripts/init-bottom/udev "$@"
+[ -e /conf/param.conf ] && . /conf/param.conf

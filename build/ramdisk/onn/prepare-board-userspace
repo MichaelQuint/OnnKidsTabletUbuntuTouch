@@ -1,0 +1,48 @@
+#!/bin/sh
+# Apply the port-specific runtime settings before the Ubuntu root takes over.
+set -eu
+rootmnt=${1:?missing mounted Ubuntu root}
+if [ "$(uname -r)" = 4.19.191 ] && [ ! -e /proc/self/ns/ipc ]; then
+    # This kernel has no SysV IPC or IPC namespace. LXC 5 otherwise
+    # requests CLONE_NEWIPC when using the shipped "namespace.keep" list.
+    conf="$rootmnt/var/lib/lxc/android/config"
+    if grep -qx 'lxc.namespace.keep = net user' "$conf"; then
+        sed 's/^lxc.namespace.keep = net user$/lxc.namespace.keep = net user ipc/' "$conf" >/run/onn-lxc.conf
+        if [ -f /run/onn-usb-test-tty ]; then
+            printf '\nlxc.log.level = DEBUG\nlxc.log.file = /run/onn-lxc.log\n' >>/run/onn-lxc.conf
+        fi
+        mount --bind /run/onn-lxc.conf "$conf"
+    fi
+    # The kernel supports pidfd_open but waitid(P_PIDFD) returns EINVAL.
+    # GLib uses its SIGCHLD path when pidfd_open returns ENOSYS.
+    mkdir -p /run/systemd/system/lightdm.service.d
+    printf '[Service]\nSystemCallFilter=~pidfd_open:ENOSYS\n' >/run/systemd/system/lightdm.service.d/wm891s-pidfd.conf
+    if [ ! -e /proc/self/ns/user ]; then
+        mkdir -p /run/systemd/system/upower.service.d
+        printf '[Service]\nPrivateUsers=no\n' >/run/systemd/system/upower.service.d/wm891s.conf
+    fi
+fi
+. /onn/storage
+if ! wm_virtual_test; then
+    cp /onn/power-wifi /run/onn-power-wifi
+    mkdir -p /run/systemd/system/multi-user.target.wants
+    cat >/run/systemd/system/onn-wifi.service <<'EOF'
+[Unit]
+Description=Initialize the onn tablet's MediaTek Wi-Fi radio
+After=lxc-android-config.service
+[Service]
+Type=simple
+ExecStart=/bin/sh /run/onn-power-wifi
+EOF
+    ln -sf ../onn-wifi.service /run/systemd/system/multi-user.target.wants/onn-wifi.service
+fi
+if [ ! -e /sys/class/tty/tty0 ] || wm_virtual_test; then
+    wrapper="$rootmnt/usr/share/ubuntu-touch-session/lsc-wrapper"
+    grep -q -- '--console-provider=vt' "$wrapper" || exit 1
+    # Bind from the executable initramfs alongside the watchdog.
+    # A wrapper bound from /run failed LightDM's executable lookup.
+    sed 's/--console-provider=vt/--console-provider=none/' "$wrapper" >/onn/lsc-wrapper
+    chmod 0755 /onn/lsc-wrapper
+    mount --bind /onn/lsc-wrapper "$wrapper"
+    test -x "$wrapper" || exit 1
+fi

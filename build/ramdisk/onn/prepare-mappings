@@ -1,0 +1,39 @@
+#!/bin/sh
+# Installed in an initramfs for a specific data-only Android DSU allocation.
+set -eu
+. /onn/storage
+if wm_virtual_test && grep -qw 'onn.dsu_test=1' /proc/cmdline; then
+    for disk in /dev/vd[a-e]; do
+        case "$(blockdev --getsize64 "$disk")" in
+            8589934592) super=$disk;;
+            16777216) metadata=$disk;;
+            21631041536) userdata=$disk;;
+        esac
+    done
+    test "$(blockdev --getro "$metadata")" = 1
+else
+    grep -qw 'androidboot.slot_suffix=_b' /proc/cmdline
+    tr '\000' '\n' </proc/device-tree/compatible | grep -ixq mediatek,mt6768
+    super=/dev/mmcblk0p44
+    metadata=/dev/mmcblk0p11
+    userdata=/dev/mmcblk0p45
+    grep -qx PARTNAME=md_udc /sys/class/block/mmcblk0p11/uevent
+    grep -qx PARTNAME=userdata /sys/class/block/mmcblk0p45/uevent
+fi
+test "$(blockdev --getsize64 "$userdata")" = 21631041536
+mkdir -p /run/onn-dsu-metadata
+mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$metadata" /run/onn-dsu-metadata
+slot=/run/onn-dsu-metadata/gsi/dsu/dsu
+test ! -L "$slot" && test -d "$slot"
+test "$(cat "$slot/complete")" = OK
+path=$(cat "$slot/install_dir")
+test "${path%/}" = /data/gsi/dsu
+test -f "$slot/lp_metadata" && test ! -L "$slot/lp_metadata"
+cmp "$slot/lp_metadata" /onn/volume-metadata
+umount /run/onn-dsu-metadata
+/onn/map-stock-vendor "$super"
+test ! -e /dev/mapper/onn_ubuntu_b
+awk -v dev="$userdata" '{print $1, $2, "linear", dev, $3}' /onn/volume-table >/run/onn-volume.table
+dmsetup create onn_ubuntu_b /run/onn-volume.table
+dmsetup mknodes onn_ubuntu_b
+test "$(blockdev --getsize64 /dev/mapper/onn_ubuntu_b)" = 8589934592

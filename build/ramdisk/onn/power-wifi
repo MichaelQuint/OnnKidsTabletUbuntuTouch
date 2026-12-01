@@ -1,0 +1,23 @@
+#!/bin/sh
+# Bring up the WM891S radio after the stock MediaTek transport is ready.
+set -eu
+class=/sys/class/wmtWifi/wmtWifi
+for attempt in $(seq 1 90); do
+    [ ! -e /sys/class/net/wlan0 ] || exit 0
+    if [ -r "$class/dev" ] && [ "$(getprop vendor.connsys.driver.ready)" = yes ] &&
+        [ "$(getprop init.svc.wmt_launcher)" = running ]; then break; fi
+    sleep 1
+done
+test "$(getprop vendor.connsys.driver.ready)" = yes
+test "$(getprop init.svc.wmt_launcher)" = running
+pair=$(cat "$class/dev")
+test "$(readlink -f "/sys/dev/char/$pair")" = /sys/devices/virtual/wmtWifi/wmtWifi
+dir=$(mktemp -d /dev/onn-wifi.XXXXXX)
+trap 'rm -f "$dir/radio"; rmdir "$dir"' EXIT
+mknod -m 0600 "$dir/radio" c "${pair%:*}" "${pair#*:}"
+timeout 15 sh -c 'printf 1 >"$1"' sh "$dir/radio"
+for attempt in $(seq 1 10); do
+    if [ -d /sys/class/net/wlan0 ]; then echo 'MediaTek wlan0 ready'; exit 0; fi
+    sleep 1
+done
+exit 1

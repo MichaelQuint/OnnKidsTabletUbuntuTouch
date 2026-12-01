@@ -1,0 +1,42 @@
+#!/bin/sh
+# Read only the DSU allocation record needed to build this tablet's boot image.
+set -eu
+. /onn/storage
+. /onn/usb-transfer
+open_usb 'ONN-UT READ ALLOCATION'
+printf '%s\n' "$tty" >/run/onn-usb-test-tty
+if wm_virtual_test; then
+    disk=
+    for name in /sys/class/block/vd*/serial; do
+        if [ -r "$name" ] && [ "$(cat "$name")" = ONNMETADATA ]; then
+            block=${name%/serial}
+            disk=/dev/${block##*/}
+            break
+        fi
+    done
+    test -b "$disk"
+else
+    disk=/dev/mmcblk0p11
+    grep -qx PARTNAME=md_udc /sys/class/block/mmcblk0p11/uevent
+fi
+blockdev --setro "$disk"
+test "$(blockdev --getro "$disk")" = 1
+dir=/run/onn-read-metadata
+mkdir "$dir"
+mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$disk" "$dir"
+slot="$dir/gsi/dsu/dsu"
+test -d "$slot" && test ! -L "$slot"
+test "$(cat "$slot/complete")" = OK
+path=$(cat "$slot/install_dir")
+test "${path%/}" = /data/gsi/dsu
+file="$slot/lp_metadata"
+test -f "$file" && test ! -L "$file"
+size=$(stat -c %s "$file")
+test "$size" -ge 4224 && test "$size" -le 4194304
+digest=$(sha256sum "$file")
+echo "ONN-UT ALLOCATION $size ${digest%% *}" >&3
+cat "$file" >&3
+umount "$dir"
+echo 'ONN-UT ALLOCATION END' >&3
+IFS= read -r reply <&3
+test "$reply" = 'ONN-UT ALLOCATION SAVED'

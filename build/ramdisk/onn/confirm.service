@@ -1,0 +1,9 @@
+[Unit]
+Description=Confirm the installed Ubuntu Touch slot after two working boots
+After=onn-grow.service lxc-android-config.service
+Requires=onn-grow.service
+ConditionKernelCommandLine=androidboot.slot_suffix=_b
+ConditionPathExists=/dev/mapper/onn_ubuntu_b
+[Service]
+Type=simple
+ExecStart=/bin/sh /run/onn-confirm-installed-slot

@@ -1,0 +1,64 @@
+# Shared USB transport for the WM891S lab initramfs.
+prepare_usb() {
+    if wm_virtual_test; then
+        for port in /sys/class/virtio-ports/*; do
+            [ "$(cat "$port/name" 2>/dev/null || true)" != wm891s.boot-test ] || tty=/dev/${port##*/}
+        done
+        test -c "${tty:?missing emulator serial link}" || { echo 'Virtual serial device is absent' >&2; exit 1; }
+        mode=emulator
+    else
+        grep -qw 'androidboot.slot_suffix=_b' /proc/cmdline
+        tr '\000' '\n' </proc/device-tree/compatible | grep -ixq mediatek,mt6768
+        test -d /sys/class/udc/musb-hdrc
+        if [ -w /sys/power/wake_lock ]; then echo onn_usb_test >/sys/power/wake_lock; fi
+        mkdir -p /config
+        mount -t configfs configfs /config
+        gadget=/config/usb_gadget/wm891s
+        mkdir "$gadget"
+        cd "$gadget"
+        echo 0x1d6b >idVendor
+        echo 0x0104 >idProduct
+        echo 2 >bDeviceClass
+        mkdir -p strings/0x409 configs/c.1/strings/0x409 functions/acm.usb0
+        echo ONNUTBOOT01 >strings/0x409/serialnumber
+        echo UBports >strings/0x409/manufacturer
+        echo 'WM891S Ubuntu Touch boot test' >strings/0x409/product
+        echo 'Boot diagnostics' >configs/c.1/strings/0x409/configuration
+        ln -s "$gadget/functions/acm.usb0" configs/c.1/acm.usb0
+        echo musb-hdrc >UDC
+        cd /
+        /bin/busybox mdev -s
+        tty=/dev/ttyGS0
+        mode=tablet
+    fi
+}
+
+open_usb() {
+    prepare_usb
+    echo "WM891S: waiting on $tty" >/dev/kmsg
+    while :; do
+        exec 3<>"$tty"
+        if [ "$mode" = tablet ]; then stty raw -echo <&3; fi
+        if IFS= read -r hello <&3 && [ "$hello" = "$1" ]; then break; fi
+        exec 3>&-
+        sleep 1
+    done
+}
+
+receive() {
+    echo "ONN-UT SEND $1 $2" >&3
+    pos=0
+    while [ "$pos" -lt "$2" ]; do
+        amount=$(( $2 - pos ))
+        [ "$amount" -le 8388608 ] || amount=8388608
+        echo "ONN-UT BLOCK $pos $amount" >&3
+        # A disconnected or stalled host must release the boot back to fastboot.
+        /bin/busybox timeout -t 55 head -c "$amount" <&3 >>"/tmpmnt/images/$1" || exit 1
+        pos=$(( pos + amount ))
+        test "$(stat -c %s "/tmpmnt/images/$1")" = "$pos"
+    done
+    test "$(stat -c %s "/tmpmnt/images/$1")" = "$2"
+    digest=$(sha256sum "/tmpmnt/images/$1")
+    if [ "${digest%% *}" != "$3" ]; then echo "ONN-UT ERROR $1 checksum" >&3; exit 1; fi
+    echo "ONN-UT VERIFIED $1" >&3
+}

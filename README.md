@@ -1,0 +1,165 @@
+# Ubuntu Touch for the onn 8-inch Kids Tablet
+
+This community port boots Ubuntu Touch 24.04.5 LTS with the Lomiri touch interface directly from internal storage on the **onn 100135794 (WM891S)**. On the tested tablet, powering on with USB disconnected started Ubuntu Touch, a finger tap advanced the setup wizard, and the completed setup survived a second reboot. The owner also verified brightness adjustment and sound. [Physical installation record](docs/physical-install.log)
+
+**If your tablet already boots this port, keep your existing installation.** The instructions below provision a fresh device. The first step erases Android user data on a locked tablet. The installer overwrites `boot_b` and initializes an 8 GiB allocation in internal storage. Back up your personal files separately.
+
+## Images
+
+| File | Purpose |
+| --- | --- |
+| [Ubuntu Touch system image](images/ubuntu.ext4.gz) | Clean, pre-setup ext4 root filesystem used on the tablet. The USB installer expands this file inside the dedicated volume. Flashing it directly to an Android partition would overwrite that partition. |
+| [Storage seed](images/storage.img.gz) | Fresh 8 GiB ext4 volume containing Halium 12 and the installer runtime. The published seed was expanded and checked offline. |
+| [Installer runtime](images/ubuntu.squashfs) | Temporary Ubuntu environment used to write and verify the seed. |
+| [Allocation reader](images/allocation-reader.img) | Temporary slot B boot image that reads Android's allocation record over USB. |
+| [Tested slot B boot image](images/tested-boot_b.img) | Exact image from the successful unplugged boot. The builder extracts the original kernel, device tree and base ramdisk from it. Its storage map belongs to the original installation. **Always build the final boot image for your own allocation**, even on the same tablet after a reset. |
+
+The five images use Git LFS. A source ZIP or a checkout containing small `version https://git-lfs.github.com/spec/v1` files is missing the image data. [SHA-256 checksums](images/SHA256SUMS)
+
+## Hardware and software
+
+| Component | Status on the tested tablet |
+| --- | --- |
+| Display, touch and storage | Lomiri on the internal 800 × 1280 panel, Mali-G52 rendering, brightness control, touchscreen setup and persistent home verified. |
+| Sound and sensors | Owner reports working sound. The fuel gauge, charging, accelerometer and ambient-light sensor reported data. Microphone and long-duration suspend remain unverified. |
+| Wi-Fi | NetworkManager detected up to 30 access points in the port tests. Those tests covered scanning only. |
+| Bluetooth | Unavailable in this build. The MediaTek transport module loads, but the stock kernel omits the Linux Bluetooth subsystem and virtual HCI device required by BlueZ and bluebinder. |
+| Cameras and rear torch | Owner reports that the camera and light do not work in this build. |
+
+Stock Android stays on A. Ubuntu starts on B using the stock 4.19.191 kernel and reads the original B vendor filesystem for the board drivers. Halium 12 matches the vendor API level (31). Android allocates storage once through its Dynamic System Updates (DSU) service. On startup, the Ubuntu ramdisk checks the live allocation against its own copy before creating a device-mapper volume. Ubuntu mounts its system read-only and its home read-write. No microSD is required. [Board startup scripts](build/ramdisk/onn) · [Upstream Ubuntu and Halium artifacts](docs/upstream-images.json)
+
+## 1. Get the package and check compatibility
+
+Commands below use Bash (Git Bash on Windows), Python 3.11+, OpenSSL, Git LFS and Android SDK Platform Tools. Windows needs working ADB, bootloader fastboot and USB serial drivers. Connect only the target tablet. Allow at least 20 GB free on the host for the LFS checkout and firmware backup, and more than 8 GiB free on the tablet for Android's allocation. [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) · [Git LFS](https://git-lfs.com/)
+
+```sh
+git lfs install
+git clone http://localhost:3000/admin/OnnTabletUbuntuTouch.git
+cd OnnTabletUbuntuTouch
+git lfs pull
+(cd images && sha256sum -c SHA256SUMS)
+mkdir -p local
+python -m venv local/venv
+# Git Bash on Windows
+source local/venv/Scripts/activate
+# On Linux use: source local/venv/bin/activate
+python -m pip install pyserial==3.5
+```
+
+Enable USB debugging in Android's Developer options and accept the computer's authorization prompt. Set `SERIAL` to the tablet's identifier. On Git Bash, `export MSYS2_ARG_CONV_EXCL='*'` prevents translation of Android paths passed to ADB. If connecting from another computer, replace `localhost:3000` in the clone URL with your Gitea server address.
+
+```sh
+adb devices -l
+SERIAL=your_tablet_serial
+adb -s "$SERIAL" shell getprop ro.product.model
+adb -s "$SERIAL" shell getprop ro.build.display.id
+adb -s "$SERIAL" shell getprop ro.build.fingerprint
+adb -s "$SERIAL" shell getprop ro.boot.slot_suffix
+```
+
+The tested combination is `100135794`, build `100135794_20260331`, fingerprint `onn/100135794/100135794:14/UP1A.231005.007/1774941999:user/release-keys` and slot `_a`. Stock B contained an older incremental build, `1768803333`. The installer depends on this A/B firmware combination. The backup step below verifies the exact partition contents. Other onn 8-inch models and firmware combinations need their own port.
+
+## 2. Unlock and save stock firmware
+
+If the bootloader is already unlocked, skip the unlock. Otherwise enable **OEM unlocking** in Android Developer options, copy your personal files off the tablet, then run:
+
+```sh
+adb -s "$SERIAL" reboot bootloader
+fastboot -s "$SERIAL" getvar product
+# Expect tb8786p1_64_k419 before continuing.
+fastboot -s "$SERIAL" flashing unlock
+```
+
+Confirm the factory reset on the tablet. Start stock Android again, complete its initial setup, re-enable USB debugging and authorize the computer again. The Ubuntu port uses the unlocked bootloader.
+
+The original readback used Andy Yan's ARM64 vanilla TrebleDroid LineageOS 21 as a temporary DSU guest. Its developer ADB service can read the physical partitions. If you already have a verified backup from this exact stock layout, retain it and proceed to step 3. Otherwise download `lineage-21.0-20261109-UNOFFICIAL-arm64_bvN.img.gz` into `local/guest/`. [Guest download](https://sourceforge.net/projects/andyyan-gsi/files/lineage-21-pre-qpr2-td/lineage-21.0-20261109-UNOFFICIAL-arm64_bvN.img.gz/download)
+
+```sh
+guest=lineage-21.0-20261109-UNOFFICIAL-arm64_bvN.img.gz
+echo "7e56f0ea7a58e7bda51801b36d946e7751daf2203a4536e263f277f70781c75e  local/guest/$guest" | sha256sum -c -
+adb -s "$SERIAL" reverse tcp:8765 tcp:8765
+# In a second host terminal, from the repository root, serve the verified file:
+# python -m http.server 8765 --bind 127.0.0.1 --directory local/guest
+adb -s "$SERIAL" shell am start -n com.android.dynsystem/.VerificationActivity \
+  -a android.os.image.action.START_INSTALL -d "http://127.0.0.1:8765/$guest" \
+  --el KEY_SYSTEM_SIZE 2548965376 --el KEY_USERDATA_SIZE 4294967296
+```
+
+Approve the temporary installation. When Android says the dynamic system is ready, tap **Restart** in that notification. The LineageOS setup screen is expected here. Enable USB debugging and rooted debugging in the developer guest if needed, and authorize this host. From the repository root:
+
+```sh
+adb -s "$SERIAL" root
+adb -s "$SERIAL" wait-for-device
+adb -s "$SERIAL" shell id -u       # expect 0
+python tools/backup-stock.py --serial "$SERIAL" local/stock-backup
+```
+
+The reader checks 30 partitions, including the full `super` image, against the tablet and the pinned manifest. Keep this backup outside Git. For an interrupted capture, remove only the incomplete `.partial` file for the affected partition, then retry. A hash mismatch indicates different firmware. The stock backup was verified by readback. A full-device restore has not been tested. [Stock partition manifest](docs/stock-partitions.json)
+
+Return to stock Android by disabling the temporary guest and rebooting. Confirm the stock fingerprint and `_a` again. Stop the temporary HTTP server.
+
+```sh
+adb -s "$SERIAL" shell gsi_tool disable
+adb -s "$SERIAL" reboot
+```
+
+## 3. Allocate storage and build boot images for this tablet
+
+While running **stock Android on A**, request a single, data-only 8 GiB allocation. Android replaces its previous guest. Wait for the installation to finish; keep this new allocation **installed and disabled**. Selecting Restart in the DSU notification at this stage would attempt to boot the empty guest.
+
+```sh
+adb -s "$SERIAL" shell am start -n com.android.dynsystem/.VerificationActivity \
+  -a android.os.image.action.START_INSTALL --el KEY_USERDATA_SIZE 8589934592 \
+  --ez KEY_ENABLE_WHEN_COMPLETED false
+# After installation completes, enter bootloader fastboot.
+adb -s "$SERIAL" reboot bootloader
+fastboot devices
+python tools/start-slot-b.py --serial "$SERIAL" images/allocation-reader.img
+python port/send-usb-test.py --read-allocation local/lp_metadata
+python port/inspect-dsu-storage.py local/lp_metadata --volume-table
+openssl genrsa -out local/boot-signing.pem 2048
+python tools/build-boot.py local/lp_metadata local/boot-signing.pem local/boot
+```
+
+Keep the signing key private. Use a fresh output directory for each build. The builder accepts a single writable 8 GiB `userdata_gsi` partition on the expected backing device, inserts its metadata and extents into the ramdisk, signs each boot image, and verifies its Android Verified Boot footer and payload. The reader returns to the bootloader. The prebuilt reference uses 78 extents; another allocation can have a different layout.
+
+## 4. Install and boot Lomiri
+
+Run each pair in order. Keep USB connected until the final boot. Each installer returns to bootloader fastboot. Wait for its confirmation and for `fastboot devices` to list the tablet before starting the next stage.
+
+```sh
+python tools/start-slot-b.py --serial "$SERIAL" local/boot/seed-install.img
+python port/send-usb-test.py --install-volume images/ubuntu.squashfs images/storage.img.gz
+# Expect ONN-UT VOLUME VERIFIED
+
+python tools/start-slot-b.py --serial "$SERIAL" local/boot/root-install.img
+python port/send-usb-test.py --install-kernel-root images/ubuntu.ext4.gz
+# Expect ONN-UT ROOT VERIFIED
+
+python tools/start-slot-b.py --serial "$SERIAL" local/boot/ubuntu-boot.img
+```
+
+Finish Ubuntu Touch setup and reboot once. The port records the first Lomiri boot and marks B successful through the boot-control HAL after a second boot with a writable home and a working graphical session. To verify the result yourself, disconnect USB, power the tablet off and back on, and check that your setup is retained. The tested installation had about 3.07 GB available after setup. The normal boot image has no USB loader or diagnostic restart timer.
+
+If a hash, slot, filesystem or allocation check fails, record the first error and return to A. Recreating the DSU, discarding it, resetting Android or changing the stock layout invalidates the saved mapping and can erase Ubuntu data. Preserve the allocation while using Android. Leave the bootloader unlocked while custom images are installed.
+
+## Return to stock Android
+
+From **bootloader fastboot** with this tablet connected:
+
+```sh
+fastboot -s "$SERIAL" getvar product             # tb8786p1_64_k419
+fastboot -s "$SERIAL" getvar slot-successful:a   # yes
+fastboot -s "$SERIAL" set_active a
+fastboot -s "$SERIAL" reboot bootloader
+fastboot -s "$SERIAL" getvar current-slot       # wait for a
+fastboot -s "$SERIAL" reboot
+```
+
+To return to an intact Ubuntu installation, use the same sequence with `set_active b` and confirm `current-slot: b`. Android system updates can replace the inactive boot slot. Keep a separate backup of files you create in Ubuntu.
+
+## Port sources and verification
+
+[Host tools](tools) cover stock readback, boot image assembly and slot B flashing. [Installer scripts](port) validate the DSU mapping and USB transfers. The [ramdisk overlay](build/ramdisk) configures the vendor mount, touchscreen firmware, Wi-Fi, compositor and boot confirmation. The [board profile](build/100135794.yaml), [upstream archive manifest](docs/upstream-images.json), [userspace assembly script](build/build-rootfs.sh) and [original seed assembly script](build/build-storage-volume.sh) document how the Linux build VM produced the intermediate filesystems. Normal installation uses the checksummed images above.
+
+The working unit first ran a RAM-based Alpine test, then Ubuntu Touch with Halium and Lomiri. Those exploratory steps are unnecessary for installing the published images. The original unit's first storage seed needed an ext4 repair after online growth. This package ships a clean seed already expanded offline to 8 GiB. Its installer completed a full write and readback on a fresh disk image. With the original allocation metadata the builder reproduced the tested kernel, device tree, base ramdisk and contents of every final overlay file. The three rebuilt images passed AVB verification. The physical cold-boot result is for the original installation; the repackaged installation sequence has been checked offline.

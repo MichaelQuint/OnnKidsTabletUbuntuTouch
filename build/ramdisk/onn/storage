@@ -1,0 +1,89 @@
+# Sourced by the Halium initramfs. Keep Android userdata outside the mount list.
+wm_virtual_test() {
+    grep -qw 'onn.storage_test=1' /proc/cmdline &&
+        tr '\000' '\n' </proc/device-tree/compatible | grep -qx 'linux,dummy-virt'
+}
+
+wm_stop() {
+    echo "WM891S boot stopped: $*" >/dev/kmsg
+    echo "WM891S boot stopped: $*" >/dev/console
+    if [ -f /run/onn-usb-test-tty ]; then
+        echo "ONN-UT ERROR $*" >"$(cat /run/onn-usb-test-tty)"
+    fi
+    if wm_virtual_test; then
+        /bin/busybox poweroff -f
+    else
+        /onn/lib/ld-musl-aarch64.so.1 --library-path /onn/lib /onn/bin/reboot-mode bootloader
+    fi
+    # Never continue into another boot path if the reboot syscall returns.
+    while :; do sleep 60; done
+}
+
+wm_mount_volume() {
+    if wm_virtual_test && ! grep -qw 'onn.dsu_test=1' /proc/cmdline; then
+        volume=/dev/vda
+    else
+        if ! wm_virtual_test; then
+            grep -qw 'androidboot.slot_suffix=_b' /proc/cmdline || wm_stop 'expected slot B'
+        fi
+        [ -x /onn/prepare-mappings ] && /onn/prepare-mappings || wm_stop 'logical partition mapping failed'
+        volume=/dev/mapper/onn_ubuntu_b
+    fi
+    udevadm settle --timeout=10 || true
+    [ -b "$volume" ] || wm_stop 'Ubuntu volume is absent'
+    [ "$(blkid -p -s TYPE -o value "$volume")" = ext4 ] || wm_stop 'unexpected filesystem'
+    [ "$(blkid -p -s LABEL -o value "$volume")" = ONN-UT-DATA ] || wm_stop 'unexpected volume label'
+    [ "$(blkid -p -s UUID -o value "$volume")" = d0abf14b-c235-4807-bb30-075c15d01b94 ] ||
+        wm_stop 'unexpected volume UUID'
+    mount -t ext4 -o ro,noload,nosuid,nodev "$volume" /tmpmnt || wm_stop 'volume inspection failed'
+    [ "$(cat /tmpmnt/.onn-volume)" = onn-100135794-ubuntu-touch-v1 ] || wm_stop 'missing tablet volume marker'
+    ubuntu_image=ubuntu.squashfs
+    if [ -e /tmpmnt/images/ubuntu.ext4 ]; then ubuntu_image=ubuntu.ext4; fi
+    for image in "$ubuntu_image" android-rootfs.img; do
+        [ -s "/tmpmnt/images/$image" ] && [ ! -L "/tmpmnt/images/$image" ] || wm_stop "missing $image"
+    done
+    umount /tmpmnt || wm_stop 'inspection mount is busy'
+    # Replay an interrupted journal before home or the system images are in use.
+    fsck_status=0
+    e2fsck -p "$volume" || fsck_status=$?
+    [ "$fsck_status" -le 1 ] || wm_stop 'Ubuntu volume needs offline repair'
+    mount -t ext4 -o rw,nosuid,nodev,errors=remount-ro "$volume" /tmpmnt || wm_stop 'writable Linux volume failed'
+}
+
+mountroot() {
+    mkdir -p /tmpmnt /halium-system /android-rootfs
+    if [ -x /onn/usb-boot-test ]; then
+        /onn/usb-boot-test || wm_stop 'USB boot test preparation failed'
+    else
+        wm_mount_volume
+    fi
+    if [ -f /tmpmnt/images/ubuntu.ext4 ]; then
+        mount -t ext4 -o loop,ro,noload,nodev /tmpmnt/images/ubuntu.ext4 /halium-system ||
+            wm_stop 'Ubuntu ext4 root failed to mount'
+    elif grep -qw squashfs /proc/filesystems; then
+        mount -t squashfs -o loop,ro,nodev /tmpmnt/images/ubuntu.squashfs /halium-system ||
+            wm_stop 'compressed Ubuntu system failed to mount'
+    else
+        /onn/lib/ld-musl-aarch64.so.1 --library-path /onn/lib /onn/bin/squashfuse_ll \
+            -o ro,suid,nodev,allow_other,default_permissions /tmpmnt/images/ubuntu.squashfs /halium-system ||
+            wm_stop 'compressed Ubuntu system failed to mount via FUSE'
+    fi
+    [ -x /halium-system/usr/bin/lomiri ] && [ -x /halium-system/usr/lib/systemd/systemd ] ||
+        wm_stop 'incomplete Ubuntu Touch image'
+    mount -t ext4 -o loop,ro,noload /tmpmnt/images/android-rootfs.img /android-rootfs ||
+        wm_stop 'Halium system failed to mount'
+    [ -x /android-rootfs/system/bin/init ] || wm_stop 'incomplete Halium image'
+    mount --move /halium-system "$rootmnt" || wm_stop 'Ubuntu root move failed'
+    mount --move /tmpmnt "$rootmnt/userdata" || wm_stop 'Linux data move failed'
+    mount --move /android-rootfs "$rootmnt/var/lib/lxc/android/rootfs" || wm_stop 'Halium root move failed'
+    mount --bind "$rootmnt/var/lib/lxc/android/rootfs" "$rootmnt/android" || wm_stop 'Android bind failed'
+    if ! wm_virtual_test || [ -x /onn/usb-boot-test ] || [ -x /onn/prepare-mappings ]; then
+        mount -t ext4 -o ro,noload /dev/mapper/vendor_b "$rootmnt/android/vendor" || wm_stop 'stock B vendor mount failed'
+    fi
+    mkdir -p "$rootmnt/userdata/android-data" || wm_stop 'Android data directory failed'
+    mount --bind "$rootmnt/userdata/android-data" "$rootmnt/android/data" || wm_stop 'Android data bind failed'
+    set_halium_version_properties "$rootmnt" "$rootmnt/userdata/android-data"
+    process_bind_mounts
+    grep -q '/userdata/user-data /home none bind' "$rootmnt/etc/fstab" || wm_stop 'persistent home is missing'
+    echo 'WM891S: Ubuntu Touch root, Halium and persistent home prepared' >/dev/kmsg
+}

@@ -1,0 +1,27 @@
+#!/bin/sh
+# Run only in the one-time installer built for an exact Android DSU allocation.
+set -eu
+. /onn/storage
+. /onn/usb-transfer
+open_usb 'ONN-UT INSTALL DEDICATED VOLUME'
+printf '%s\n' "$tty" >/run/onn-usb-test-tty
+echo 'ONN-UT CHECKING ALLOCATION' >&3
+/onn/prepare-mappings
+mkdir -p /tmpmnt /halium-system
+mount -t tmpfs -o size=1720M,nosuid,nodev tmpfs /tmpmnt
+mkdir /tmpmnt/images
+receive ubuntu.squashfs 751960064 33e7ba5253e49fc6ad309031ce985cd0ed77a1bde329857bc273d47fa2b40626
+receive storage.img.gz 987886353 8accf2e6d52bf4a927c97ff1ca74dad778b83b1cc5b4838f4d4cce9d9150b3f7
+if grep -qw squashfs /proc/filesystems; then
+    mount -t squashfs -o loop,ro,nodev /tmpmnt/images/ubuntu.squashfs /halium-system
+else
+    /onn/lib/ld-musl-aarch64.so.1 --library-path /onn/lib /onn/bin/squashfuse_ll \
+        -o ro,nodev,allow_other,default_permissions /tmpmnt/images/ubuntu.squashfs /halium-system 3>&-
+fi
+for dir in proc sys dev run; do mount --rbind "/$dir" "/halium-system/$dir"; done
+mount --bind /tmpmnt/images /halium-system/tmp
+cp /onn/populate-dsu-volume.py /run/onn-populate.py
+echo 'ONN-UT PROVISIONING' >&3
+PATH=/usr/sbin:/usr/bin:/sbin:/bin chroot /halium-system /usr/bin/python3 -B /run/onn-populate.py /tmp/storage.img.gz >&3 2>&1
+sync
+echo 'ONN-UT VOLUME VERIFIED' >&3

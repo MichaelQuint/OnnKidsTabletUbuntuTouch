@@ -1,0 +1,48 @@
+#!/bin/sh
+# Accept the installed slot only after its GUI and storage work on two boots.
+set -eu
+grep -qw 'androidboot.slot_suffix=_b' /proc/cmdline
+tr '\000' '\n' </proc/device-tree/compatible | grep -ixq mediatek,mt6768
+volume=/dev/mapper/onn_ubuntu_b
+test "$(blkid -p -s UUID -o value "$volume")" = d0abf14b-c235-4807-bb30-075c15d01b94
+device=$(lsblk -dnro MAJ:MIN "$volume")
+test -n "$device"
+test "$(findmnt -nro MAJ:MIN -T /userdata)" = "$device"
+test "$(findmnt -nro MAJ:MIN -T /home/phablet)" = "$device"
+test "$(cat /userdata/.onn-volume)" = onn-100135794-ubuntu-touch-v1
+
+for attempt in $(seq 1 90); do
+    if [ -S /run/mir_socket ] && [ -S /run/user/32011/mir_socket ] &&
+        pgrep -u phablet -x lomiri >/dev/null; then break; fi
+    sleep 2
+done
+test -S /run/mir_socket
+test -S /run/user/32011/mir_socket
+pgrep -u phablet -x lomiri >/dev/null
+marker=/userdata/.onn-lomiri-boot-id
+boot=$(cat /proc/sys/kernel/random/boot_id)
+valid_id() {
+    printf '%s\n' "$1" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+}
+valid_id "$boot"
+test ! -L "$marker"
+if [ ! -e "$marker" ]; then
+    tmp=$(mktemp /userdata/.onn-first-boot.XXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    printf '%s\n' "$boot" >"$tmp"
+    ln "$tmp" "$marker"
+    sync -f /userdata
+    echo 'First installed Lomiri boot recorded.'
+    exit 0
+fi
+test -f "$marker"
+previous=$(cat "$marker")
+valid_id "$previous"
+[ "$previous" != "$boot" ] || exit 0
+timeout 12 lxc-attach -n android -- /system/bin/sh -c '
+    export PATH=/system/bin:/vendor/bin
+    test "$(/system/bin/bootctl get-current-slot)" = 1 || exit 1
+    /system/bin/bootctl is-slot-marked-successful 1 >/dev/null || /system/bin/bootctl mark-boot-successful || exit 1
+    /system/bin/bootctl is-slot-marked-successful 1 >/dev/null
+'
+echo 'Boot Control HAL verified slot B successful after two installed Lomiri boots.'
