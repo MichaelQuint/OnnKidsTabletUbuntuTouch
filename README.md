@@ -1,5 +1,5 @@
 # Ubuntu Touch for the onn 8-inch Kids Tablet
-
+<img src="OnnTabletUbuntuTouch.png" width="300" />
 This community port boots Ubuntu Touch 24.04.5 LTS with the Lomiri touch interface directly from internal storage on the **onn 100135794 (WM891S)**. On the tested tablet, powering on with USB disconnected started Ubuntu Touch, a finger tap advanced the setup wizard, and the completed setup survived a second reboot. The owner also verified brightness adjustment and sound. [Physical installation record](docs/physical-install.log)
 
 **If your tablet already boots this port, keep your existing installation.** The instructions below provision a fresh device. The first step erases Android user data on a locked tablet. The installer overwrites `boot_b` and initializes an 8 GiB allocation in internal storage. Back up your personal files separately.
