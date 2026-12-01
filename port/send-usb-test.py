@@ -12,7 +12,7 @@ from serial.tools import list_ports
 
 IMAGES = (
     ("ubuntu.squashfs", 751960064, "33e7ba5253e49fc6ad309031ce985cd0ed77a1bde329857bc273d47fa2b40626"),
-    ("storage.img.gz", 951882357, "1a4f4dd026eee073e8dd1ab852122c246dd87f0ffb237d5d2d8dd24efe41440d"),
+    ("storage.img.gz", 951883652, "2f520b48ad9fe795719cb4ff81bf3afe33235da7cb67f30c79ede3e013eec8f2"),
 )
 
 

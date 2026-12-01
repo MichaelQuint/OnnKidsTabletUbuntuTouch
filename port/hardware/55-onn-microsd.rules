@@ -1,0 +1,7 @@
+# The WM891S kernel has no devtmpfs. Create hotplugged SD nodes before blkid runs.
+SUBSYSTEM!="block", GOTO="onn_sd_end"
+DEVPATH!="/devices/platform/externdevice/mmc_host/mmc1/*", GOTO="onn_sd_end"
+KERNEL!="mmcblk1|mmcblk1p[0-9]*", GOTO="onn_sd_end"
+ACTION=="add|change", TEST!="/dev/%k", PROGRAM="/usr/bin/mknod -m 0660 /dev/%k b %M %m", GROUP="disk"
+ACTION=="remove", RUN+="/usr/bin/rm -f /dev/%k"
+LABEL="onn_sd_end"

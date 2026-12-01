@@ -22,6 +22,7 @@ The installation images and Bluetooth runtime use Git LFS. A source ZIP or a che
 | Component | Status on the tested tablet |
 | --- | --- |
 | Display, touch and storage | Lomiri on the internal 800 × 1280 panel, Mali-G52 rendering, brightness control, touchscreen setup and persistent home verified. |
+| microSD | A 4 GB FAT32 card mounted automatically after physical reinsertion. Lomiri showed its storage notification and the tablet user could save, read and remove a file. A separate 8 GB card timed out during SD initialization. |
 | Sound and sensors | Owner reports working sound. The fuel gauge, charging, accelerometer and ambient-light sensor reported data. Microphone and long-duration suspend remain unverified. |
 | Wi-Fi | NetworkManager detected up to 30 access points in the port tests. Those tests covered scanning only. |
 | Bluetooth | Stereo support is included. Ubuntu's Bluetooth controls power the MediaTek radio and discover nearby devices. The SBC audio path passed a simulated-speaker test. Playback on a physical accessory awaits confirmation. |
@@ -39,6 +40,15 @@ Both MediaTek mux variants compiled for ARM64 in separate MT6768 reference confi
 Hunan Greatwall requested confidentiality for the WM891S schematics under FCC ID 2APUQWM891S. Public exhibit 7915419 is indexed under “Schematics” but contains a 50-page radio compliance report. The internal photos show the USB daughterboard. They do not resolve where the high-speed pairs go through the board and its ribbon connector. Confirming the physical routing requires the schematic or connector pinout for the matching board revision, or continuity measurements on an unpowered board. USB-C video output remains unsupported on this port. [Manufacturer’s confidentiality request](https://fccid.io/2APUQWM891S/Letter/Confidentiality-request-letter-7915514) · [RF test report](https://fccid.io/2APUQWM891S/Schematics/Test-report-7915419) · [Internal photos, page 17](https://fccid.io/2APUQWM891S/Internal-Photos/Internal-photos-7915518)
 
 Stock Android stays on A. Ubuntu starts on B using the stock 4.19.191 kernel and reads the original B vendor filesystem for the board drivers. Halium 12 matches the vendor API level (31). Android allocates storage once through its Dynamic System Updates (DSU) service. On startup, the Ubuntu ramdisk checks the live allocation against its own copy before creating a device-mapper volume. Ubuntu mounts its system read-only and its home read-write. No microSD is required. [Board startup scripts](build/ramdisk/onn) · [Upstream Ubuntu and Halium artifacts](docs/upstream-images.json)
+
+## microSD on an existing installation
+
+The current storage image includes the microSD hotplug fix. On earlier installations, the kernel can identify a card while its device files are missing from `/dev`. The kernel was built without devtmpfs. This board-specific rule creates the external reader's device files during insertion so Ubuntu Touch can recognize and mount the filesystem. To install the fix on an earlier version, run these commands with Developer Mode enabled, then reinsert the card. Ubuntu Touch mounts recognized volumes under `/media/phablet`. [microSD rule](port/hardware/55-onn-microsd.rules)
+
+```sh
+adb -s "$SERIAL" push port/hardware/55-onn-microsd.rules /home/phablet/.cache/
+adb -s "$SERIAL" shell -t 'sudo install -m 0644 /home/phablet/.cache/55-onn-microsd.rules /etc/udev/rules.d/55-onn-microsd.rules && sudo udevadm control --reload-rules'
+```
 
 ## Camera and flashlight update for installed tablets
 

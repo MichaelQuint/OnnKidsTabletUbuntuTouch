@@ -26,6 +26,7 @@ media=$root/usr/lib/onn-tablet-hardware
 data=$seed/onn-bluetooth-audio
 [[ ! -e $media && ! -e $data ]]
 bash "$hw/patch-recorder-image.sh" "$seed/images/android-rootfs.img"
+install -D -m 0644 "$hw/55-onn-microsd.rules" "$seed/system-data/etc/udev/rules.d/55-onn-microsd.rules"
 
 # Keep program files on the read-only root. Pairing state is created on first use.
 program=$media/bluetooth
