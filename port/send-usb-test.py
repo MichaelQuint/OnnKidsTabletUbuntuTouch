@@ -12,7 +12,7 @@ from serial.tools import list_ports
 
 IMAGES = (
     ("ubuntu.squashfs", 751960064, "33e7ba5253e49fc6ad309031ce985cd0ed77a1bde329857bc273d47fa2b40626"),
-    ("storage.img.gz", 987886353, "8accf2e6d52bf4a927c97ff1ca74dad778b83b1cc5b4838f4d4cce9d9150b3f7"),
+    ("storage.img.gz", 951882357, "1a4f4dd026eee073e8dd1ab852122c246dd87f0ffb237d5d2d8dd24efe41440d"),
 )
 
 
@@ -93,7 +93,7 @@ def main():
         if files.ubuntu or files.image:
             args.error("The kernel root installer takes one gzip archive")
         paths = (files.install_kernel_root,)
-        images = (("kernel-root.img.gz", 1260009267, "660e619d249add0b321409532d0b16dd6a3314f6b864fc3f6a08bca70150fc36"),)
+        images = (("kernel-root.img.gz", 1224039945, "f42829eb43562f4f31f3198e930387d4516e3d67b91e703f65068a4865974c61"),)
     else:
         if not files.ubuntu or not files.image:
             args.error("The Ubuntu and second image paths are required for image transfer")

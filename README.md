@@ -8,8 +8,8 @@ This community port boots Ubuntu Touch 24.04.5 LTS with the Lomiri touch interfa
 
 | File | Purpose |
 | --- | --- |
-| [Ubuntu Touch system image](images/ubuntu.ext4.gz) | Clean, pre-setup ext4 root filesystem used on the tablet. The USB installer expands this file inside the dedicated volume. Flashing it directly to an Android partition would overwrite that partition. |
-| [Storage seed](images/storage.img.gz) | Fresh 8 GiB ext4 volume containing Halium 12 and the installer runtime. The published seed was expanded and checked offline. |
+| [Ubuntu Touch system image](images/ubuntu.ext4.gz) | Clean, pre-setup ext4 root filesystem with Bluetooth stereo, the Camera launcher settings and the Lomiri flashlight service. The USB installer expands this file inside the dedicated volume. Flashing it directly to an Android partition would overwrite that partition. |
+| [Storage seed](images/storage.img.gz) | Fresh 8 GiB ext4 volume with the updated Halium 12 camera recorder and an empty Bluetooth pairing directory. Install it together with the matching system image. |
 | [Installer runtime](images/ubuntu.squashfs) | Temporary Ubuntu environment used to write and verify the seed. |
 | [Allocation reader](images/allocation-reader.img) | Temporary slot B boot image that reads Android's allocation record over USB. |
 | [Tested slot B boot image](images/tested-boot_b.img) | Exact image from the successful unplugged boot. The builder extracts the original kernel, device tree and base ramdisk from it. Its storage map belongs to the original installation. **Always build the final boot image for your own allocation**, even on the same tablet after a reset. |
@@ -24,8 +24,8 @@ The installation images and Bluetooth runtime use Git LFS. A source ZIP or a che
 | Display, touch and storage | Lomiri on the internal 800 × 1280 panel, Mali-G52 rendering, brightness control, touchscreen setup and persistent home verified. |
 | Sound and sensors | Owner reports working sound. The fuel gauge, charging, accelerometer and ambient-light sensor reported data. Microphone and long-duration suspend remain unverified. |
 | Wi-Fi | NetworkManager detected up to 30 access points in the port tests. Those tests covered scanning only. |
-| Bluetooth | Optional stereo update. Ubuntu's Bluetooth controls power the MediaTek radio and discover nearby devices. The SBC audio path passed a simulated-speaker test. Playback on a physical accessory awaits confirmation. |
-| Cameras and rear torch | With the hardware update below, the rear and front cameras produced decodable 2560 × 1920 and 1600 × 1200 JPEGs. Lomiri’s flashlight control switched the physical enable line on and off. |
+| Bluetooth | Stereo support is included. Ubuntu's Bluetooth controls power the MediaTek radio and discover nearby devices. The SBC audio path passed a simulated-speaker test. Playback on a physical accessory awaits confirmation. |
+| Cameras and rear torch | On the test tablet, the rear and front cameras produced decodable 2560 × 1920 and 1600 × 1200 JPEGs. Lomiri’s flashlight control switched the physical enable line on and off. |
 | USB-C monitor | The portable monitor displayed **No signal** on the shipped kernel and again with the generic DisplayPort Alt Mode driver loaded on December 1, 2026. The tablet detected the monitor’s USB hub on the second test. |
 
 From 16:25:45 to 16:28:46 EST, the tablet recorded 36 Type-C events, zero DRM events and zero graphics events. After reconnection to the PC, Mir listed the internal 800 × 1280 panel as active and DisplayPort as disconnected. The shipped kernel disables USB Power Delivery, DisplayPort Alt Mode and both MediaTek DisplayPort mux drivers.
@@ -36,11 +36,13 @@ For the second test, the generic Linux `typec_displayport` driver was temporaril
 
 Both MediaTek mux variants compiled for ARM64 in separate MT6768 reference configurations with USB Power Delivery enabled. Neither mux's `mediatek,usb_dp` binding nor the reference transmitter's `mediatek,mt6885-dp_tx` binding appears in the stock base device tree or its board overlay. The on-device test used the generic driver only. The `/type_c_port0/displayport` node lists candidate pin assignments. The shared MediaTek configuration also contains that node. The PCB routing remains unverified. [MediaTek mux sources](https://github.com/techyminati/android_kernel_gigaset_mt6768/tree/4fcf681f1778a92c9bc53800046f046af2f135be/drivers/misc/mediatek/typec/dp) · [DisplayPort transmitter driver](https://github.com/techyminati/android_kernel_gigaset_mt6768/blob/4fcf681f1778a92c9bc53800046f046af2f135be/drivers/gpu/drm/mediatek/mtk_dp.c#L3949-L3952)
 
+Hunan Greatwall requested confidentiality for the WM891S schematics under FCC ID 2APUQWM891S. Public exhibit 7915419 is indexed under “Schematics” but contains a 50-page radio compliance report. The internal photos show the USB daughterboard. They do not resolve where the high-speed pairs go through the board and its ribbon connector. Confirming the physical routing requires the schematic or connector pinout for the matching board revision, or continuity measurements on an unpowered board. USB-C video output remains unsupported on this port. [Manufacturer’s confidentiality request](https://fccid.io/2APUQWM891S/Letter/Confidentiality-request-letter-7915514) · [RF test report](https://fccid.io/2APUQWM891S/Schematics/Test-report-7915419) · [Internal photos, page 17](https://fccid.io/2APUQWM891S/Internal-Photos/Internal-photos-7915518)
+
 Stock Android stays on A. Ubuntu starts on B using the stock 4.19.191 kernel and reads the original B vendor filesystem for the board drivers. Halium 12 matches the vendor API level (31). Android allocates storage once through its Dynamic System Updates (DSU) service. On startup, the Ubuntu ramdisk checks the live allocation against its own copy before creating a device-mapper volume. Ubuntu mounts its system read-only and its home read-write. No microSD is required. [Board startup scripts](build/ramdisk/onn) · [Upstream Ubuntu and Halium artifacts](docs/upstream-images.json)
 
 ## Camera and flashlight update for installed tablets
 
-The published base images are the original cold-boot-tested set. Apply this update after setting up Ubuntu Touch. It also works on an existing installation. Close Camera first. With Developer Mode enabled, run these commands from the repository on the connected computer. The privileged steps prompt for the tablet user's password or PIN. Reboot Ubuntu Touch after the recorder update.
+Fresh installs from the current system and storage images already include these fixes. Use this procedure to update a tablet installed from the earlier images. Close Camera first. With Developer Mode enabled, run these commands from the repository on the connected computer. The privileged steps prompt for the tablet user's password or PIN. Reboot Ubuntu Touch after the recorder update.
 
 ```sh
 SERIAL=your_tablet_serial
@@ -62,7 +64,7 @@ ssh -t -p 8022 "$TABLET" 'sh ~/.cache/onn-hardware/install.sh && sudo sh ~/.cach
 
 Open **Camera** from the app drawer. The Camera 4.2.1 launcher now selects the installed GStreamer player for playback. The Android camera backend still supplies the viewfinder and captures. The previous crash occurred when the shutter sound's player tried to create a video buffer for the camera preview. This setting applies only to Camera 4.2.1. Check the launcher unit name before carrying it forward to a new Camera version.
 
-Open the **Battery** indicator and toggle **Flashlight**. The indicator sends the request to a user service that calls the MediaTek camera provider on the rear camera. On the tested tablet, GPIO 6 on the AW3641E flash driver changed from low to high and back to low. These session settings are stored in the Ubuntu user's home directory. [Camera and flashlight installer](port/hardware/install.sh) · [Torch service implementation](port/hardware/onn-torch.py)
+Open the **Battery** indicator and toggle **Flashlight**. The indicator sends the request to a user service that calls the MediaTek camera provider on the rear camera. On the tested tablet, GPIO 6 on the AW3641E flash driver changed from low to high and back to low. The in-place installer stores its session overrides in the Ubuntu user's home directory. The current system image supplies them to the session at first boot. [Camera and flashlight installer](port/hardware/install.sh) · [Torch service implementation](port/hardware/onn-torch.py)
 
 Both sensors produced decodable photos after a normal reboot, and the flashlight enable pin repeated the same on/off transition. Optical flash intensity has not been measured.
 
@@ -76,7 +78,7 @@ clang --target=armv7a-linux-androideabi31 -Oz -fPIC -shared -nostdlib -fno-excep
 
 The native bridge waits for a compatible kernel to provide `/dev/vhci`. The stereo update uses the board's existing MediaTek firmware. [Native bridge configuration](port/hardware/wait-for-bluetooth.sh) and [Bluetooth stereo installation and tests](port/bluetooth-audio/README.md).
 
-To restore the original recorder, run `sudo sh update-recorder.sh --restore` from the tablet-side update directory and reboot. To remove the camera launcher, flashlight and Bluetooth settings, run `sh install.sh --remove` and `sudo sh wait-for-bluetooth.sh --remove` in that directory.
+On a tablet upgraded using the in-place installer, restore the original recorder from its saved backup with `sudo sh update-recorder.sh --restore` from the tablet-side update directory and reboot. To remove the camera launcher, flashlight and Bluetooth settings, run `sh install.sh --remove` and `sudo sh wait-for-bluetooth.sh --remove` in that directory.
 
 ## 1. Get the package and check compatibility
 
@@ -189,7 +191,7 @@ python port/send-usb-test.py --install-kernel-root images/ubuntu.ext4.gz
 python tools/start-slot-b.py --serial "$SERIAL" local/boot/ubuntu-boot.img
 ```
 
-Finish Ubuntu Touch setup and reboot once. Apply the [camera and flashlight update](#camera-and-flashlight-update-for-installed-tablets) to enable both cameras and the rear light. The port records the first Lomiri boot and marks B successful through the boot-control HAL after a second boot with a writable home and a working graphical session. To verify the result yourself, disconnect USB, power the tablet off and back on, and check that your setup is retained. The tested installation had about 3.07 GB available after setup. The normal boot image has no USB loader or diagnostic restart timer.
+Finish Ubuntu Touch setup and reboot once. Open **Camera** from the app drawer, **Battery → Flashlight** for the rear light, or **System Settings → Bluetooth** to pair a stereo accessory. The port records the first Lomiri boot and marks B successful through the boot-control HAL after a second boot with a writable home and a working graphical session. To verify the result yourself, disconnect USB, power the tablet off and back on, and check that your setup is retained. The tested installation had about 3.07 GB available after setup. The normal boot image has no USB loader or diagnostic restart timer.
 
 If a hash, slot, filesystem or allocation check fails, record the first error and return to A. Recreating the DSU, discarding it, resetting Android or changing the stock layout invalidates the saved mapping and can erase Ubuntu data. Preserve the allocation while using Android. Leave the bootloader unlocked while custom images are installed.
 
@@ -212,4 +214,10 @@ To return to an intact Ubuntu installation, use the same sequence with `set_acti
 
 [Host tools](tools) cover stock readback, boot image assembly and slot B flashing. [Installer scripts](port) validate the DSU mapping and USB transfers. The [ramdisk overlay](build/ramdisk) configures the vendor mount, touchscreen firmware, Wi-Fi, compositor and boot confirmation. The [board profile](build/100135794.yaml), [upstream archive manifest](docs/upstream-images.json), [userspace assembly script](build/build-rootfs.sh) and [original seed assembly script](build/build-storage-volume.sh) document how the Linux build VM produced the intermediate filesystems. Normal installation uses the checksummed images above.
 
-The working unit first ran a RAM-based Alpine test, then Ubuntu Touch with Halium and Lomiri. Those exploratory steps are unnecessary for installing the published images. The original unit's first storage seed needed an ext4 repair after online growth. This package ships a clean seed already expanded offline to 8 GiB. Its installer completed a full write and readback on a fresh disk image. With the original allocation metadata the builder reproduced the tested kernel, device tree, base ramdisk and contents of every final overlay file. The three rebuilt images passed AVB verification. The physical cold-boot result is for the original installation; the repackaged installation sequence has been checked offline.
+The working unit first ran a RAM-based Alpine test, then Ubuntu Touch with Halium and Lomiri. Those exploratory steps are unnecessary for installing the published images. The original unit's first storage seed needed an ext4 repair after online growth. This package ships a clean seed already expanded offline to 8 GiB. Its installer completed a full write and readback on a fresh disk image. With the original allocation metadata the builder reproduced the tested kernel, device tree, base ramdisk and contents of every final overlay file. The three rebuilt images passed AVB verification. The owner verified a physical cold boot of the original port. The device tests above used its in-place hardware updates. The integrated images were built and checked offline without copying a tablet home, passcode or pairing database.
+
+To rebuild the integrated filesystems on a Linux machine, start with disposable copies of the system and storage images from commit `dd44d4c`. Decompress each gzip file and loop-mount the two ext4 filesystems read/write at separate empty directories. With the current checkout and its Git LFS files present, run the following as root. The script checks the board profile, clean seed and component versions before applying the hardware updates. Unmount the two filesystems, run `e2fsck -fn` on each image, then gzip them for distribution. New ext4 builds can differ at the byte level. The host sender and both installer ramdisks must use the sizes and hashes of the distributed artifacts. [Offline hardware integration script](build/apply-hardware.sh)
+
+```sh
+sudo bash build/apply-hardware.sh /mnt/onn-root /mnt/onn-seed
+```

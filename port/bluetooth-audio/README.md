@@ -4,6 +4,8 @@ This update adds Bluetooth headphone and speaker output to the Ubuntu Touch 24.0
 
 ## Install on the existing port
 
+Fresh installs from the current system and storage images already include Bluetooth stereo. Their program files reside on the system image and pairing records live on the writable volume. To update an earlier installation in place, use the following procedure.
+
 From the repository root on the computer, with the tablet's developer connection available, run the following commands. The runtime is a 47 MiB Git LFS download. The tablet uses internal storage for the update and pairing records.
 
 ```sh

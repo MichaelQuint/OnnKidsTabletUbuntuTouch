@@ -44,7 +44,6 @@ trap 'exit 1' HUP INT TERM
 rc=system/etc/init/camera_service.rc
 envline='    setenv LD_PRELOAD /system/lib/libonn-camera-session.so'
 if ! check "$stock" "$image"; then
-    check "$stock" "$backup"
     mount -o loop,ro,noload,noexec,nodev,nosuid "$image" "$mnt"
     check "$lib_hash" "$mnt/system/lib/$lib"
     grep -Fxq "$envline" "$mnt/$rc"
@@ -52,19 +51,7 @@ if ! check "$stock" "$image"; then
     exit 0
 fi
 cp -p "$image" "$work/image"
-truncate -s +16M "$work/image"
-resize2fs "$work/image"
-mount -o loop,rw,noexec,nodev,nosuid "$work/image" "$mnt"
-check 40d031087ce2f6d7060afbbb481a59ee1801df62df132d3d1e0dac3cd12959b0 "$mnt/$rc"
-install -m 0644 "$base/$lib" "$mnt/system/lib/$lib"
-printf '\n%s\n' "$envline" >> "$mnt/$rc"
-sync -f "$mnt"
-umount "$mnt"
-e2fsck -fn "$work/image"
-mount -o loop,ro,noload,noexec,nodev,nosuid "$work/image" "$mnt"
-check "$lib_hash" "$mnt/system/lib/$lib"
-grep -Fxq "$envline" "$mnt/$rc"
-umount "$mnt"
+sh "$base/patch-recorder-image.sh" "$work/image"
 if [ ! -e "$backup" ]; then ln "$image" "$backup"; fi
 mv -fT "$work/image" "$image"
 sync -f "$dir"

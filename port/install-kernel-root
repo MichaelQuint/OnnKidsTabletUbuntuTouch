@@ -19,14 +19,14 @@ test ! -e "$target" && test ! -L "$target"
 test "$(df -Pk /target-dir | tail -1 | awk '{print $4}')" -ge 4020000
 mount -t tmpfs -o size=1350M,nosuid,nodev tmpfs /tmpmnt
 mkdir /tmpmnt/images
-receive kernel-root.img.gz 1260009267 660e619d249add0b321409532d0b16dd6a3314f6b864fc3f6a08bca70150fc36
+receive kernel-root.img.gz 1224039945 f42829eb43562f4f31f3198e930387d4516e3d67b91e703f65068a4865974c61
 stage=$(mktemp /target-dir/images/.ubuntu.ext4.XXXXXX)
 trap 'if [ -n "$stage" ]; then rm -f "$stage"; fi' EXIT
 /bin/busybox gzip -dc /tmpmnt/images/kernel-root.img.gz > "$stage"
 test "$(stat -c %s "$stage")" = 3984064512
 chmod 0444 "$stage"
 sync
-test "$(sha256sum "$stage" | cut -d ' ' -f1)" = 50357b55d603844bc7adde09567f9c7d46bd8a216ef4c8555b83aa395b044780
+test "$(sha256sum "$stage" | cut -d ' ' -f1)" = 9aada9c3947a9368c8bce40f3bcd9511d5e8772b696b4a8049f0596c818af3f3
 ln "$stage" "$target"
 rm "$stage"; stage=''
 sync
@@ -34,7 +34,7 @@ umount /target-dir
 e2fsck -fn "$vol" >&3 2>&1
 blockdev --flushbufs "$vol"
 mount -t ext4 -o ro,noload,nodev,nosuid "$vol" /target-dir
-test "$(sha256sum "$target" | cut -d ' ' -f1)" = 50357b55d603844bc7adde09567f9c7d46bd8a216ef4c8555b83aa395b044780
+test "$(sha256sum "$target" | cut -d ' ' -f1)" = 9aada9c3947a9368c8bce40f3bcd9511d5e8772b696b4a8049f0596c818af3f3
 umount /target-dir
 echo 'ONN-UT ROOT VERIFIED' >&3
 sleep 2

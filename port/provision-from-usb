@@ -11,7 +11,7 @@ mkdir -p /tmpmnt /halium-system
 mount -t tmpfs -o size=1720M,nosuid,nodev tmpfs /tmpmnt
 mkdir /tmpmnt/images
 receive ubuntu.squashfs 751960064 33e7ba5253e49fc6ad309031ce985cd0ed77a1bde329857bc273d47fa2b40626
-receive storage.img.gz 987886353 8accf2e6d52bf4a927c97ff1ca74dad778b83b1cc5b4838f4d4cce9d9150b3f7
+receive storage.img.gz 951882357 1a4f4dd026eee073e8dd1ab852122c246dd87f0ffb237d5d2d8dd24efe41440d
 if grep -qw squashfs /proc/filesystems; then
     mount -t squashfs -o loop,ro,nodev /tmpmnt/images/ubuntu.squashfs /halium-system
 else
