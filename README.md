@@ -41,6 +41,15 @@ adb -s "$SERIAL" shell sh /home/phablet/.cache/onn-hardware/install.sh
 adb -s "$SERIAL" shell -t sudo sh /home/phablet/.cache/onn-hardware/wait-for-bluetooth.sh
 ```
 
+If the tablet exposes its USB network interface, the same update can be installed over SSH. The tested Ubuntu Touch USB connection used the address and port below. Run these commands on the computer with the tablet connected.
+
+```sh
+TABLET=phablet@10.15.19.82
+ssh -p 8022 "$TABLET" 'mkdir -p ~/.cache/onn-hardware'
+scp -P 8022 port/hardware/* "$TABLET:.cache/onn-hardware/"
+ssh -t -p 8022 "$TABLET" 'sh ~/.cache/onn-hardware/install.sh && sudo sh ~/.cache/onn-hardware/wait-for-bluetooth.sh'
+```
+
 Open **Camera** from the app drawer. The Camera 4.2.1 launcher now selects the installed GStreamer player for playback. The Android camera backend still supplies the viewfinder and captures. The previous crash occurred when the shutter sound's player tried to create a video buffer for the camera preview. This setting applies only to Camera 4.2.1. Check the launcher unit name before carrying it forward to a new Camera version.
 
 Open the **Battery** indicator and toggle **Flashlight**. The indicator sends the request to a user service that calls the MediaTek camera provider on the rear camera. On the tested tablet, GPIO 6 on the AW3641E flash driver changed from low to high and back to low. These session settings are stored in the Ubuntu user's home directory. [Camera and flashlight installer](port/hardware/install.sh) · [Torch service implementation](port/hardware/onn-torch.py)
