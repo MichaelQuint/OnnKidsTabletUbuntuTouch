@@ -8,10 +8,13 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--serial", required=True)
+    parser.add_argument("--serial", required=True, help="Tablet serial from adb devices -l in the development guest")
     parser.add_argument("directory", type=Path, help="Local backup directory, outside source control")
     args = parser.parse_args()
+    if not args.serial.strip():
+        parser.error("Enter the tablet serial shown by adb devices -l")
     adb = ["adb", "-s", args.serial]
+
     def shell(*cmd):
         return subprocess.check_output([*adb, "shell", *cmd], text=True).strip()
     if shell("id", "-u") != "0":

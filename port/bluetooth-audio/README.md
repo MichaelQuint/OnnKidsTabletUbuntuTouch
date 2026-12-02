@@ -6,15 +6,28 @@ This update adds Bluetooth headphone and speaker output to the Ubuntu Touch 24.0
 
 Fresh installs from the current system and storage images already include Bluetooth stereo. Their program files reside on the system image and pairing records live on the writable volume. To update an earlier installation in place, use the following procedure.
 
-From the repository root on the computer, with the tablet's developer connection available, run the following commands. The runtime is a 47 MiB Git LFS download. The tablet uses internal storage for the update and pairing records.
+From the repository root on the computer, download the 47 MiB runtime. Follow the [tablet connection instructions](../../README.md#connect-to-a-tablet-already-running-ubuntu-touch) to select your own ADB serial or SSH address and port. Run one of the two update procedures below. When `sudo` prompts, enter your Ubuntu Touch password or PIN on the computer.
 
 ```sh
 git lfs pull --include="images/bluetooth-audio-runtime.tar.gz"
-TABLET=phablet@10.15.19.82
-ssh -p 8022 "$TABLET" 'mkdir -p ~/.cache/bluetooth-audio'
-scp -r -P 8022 port/bluetooth-audio "$TABLET:.cache/"
-scp -P 8022 port/hardware/wait-for-bluetooth.sh images/bluetooth-audio-runtime.tar.gz "$TABLET:.cache/bluetooth-audio/"
-ssh -t -p 8022 "$TABLET" 'cd ~/.cache/bluetooth-audio && sudo sh wait-for-bluetooth.sh && sudo sh install.sh'
+```
+
+For USB ADB, use the `ADB_SERIAL` you entered.
+
+```sh
+adb -s "$ADB_SERIAL" shell mkdir -p /home/phablet/.cache/bluetooth-audio
+adb -s "$ADB_SERIAL" push port/bluetooth-audio/. /home/phablet/.cache/bluetooth-audio/
+adb -s "$ADB_SERIAL" push port/hardware/wait-for-bluetooth.sh images/bluetooth-audio-runtime.tar.gz /home/phablet/.cache/bluetooth-audio/
+adb -s "$ADB_SERIAL" shell -tt 'cd ~/.cache/bluetooth-audio && sudo sh wait-for-bluetooth.sh && sudo sh install.sh'
+```
+
+For SSH, use the `TABLET` and `SSH_PORT` you entered.
+
+```sh
+ssh -p "$SSH_PORT" "$TABLET" 'mkdir -p ~/.cache/bluetooth-audio'
+scp -r -P "$SSH_PORT" port/bluetooth-audio "$TABLET:.cache/"
+scp -P "$SSH_PORT" port/hardware/wait-for-bluetooth.sh images/bluetooth-audio-runtime.tar.gz "$TABLET:.cache/bluetooth-audio/"
+ssh -t -p "$SSH_PORT" "$TABLET" 'cd ~/.cache/bluetooth-audio && sudo sh wait-for-bluetooth.sh && sudo sh install.sh'
 ```
 
 The installer checks the board, the Ubuntu indicator package version and the file checksums. It installs the services under `/etc/systemd/system` and in the graphical user's session. The runtime lives under `/userdata/onn-bluetooth-audio`. The pairing database lives in a private 16 MiB filesystem in its `state` directory. Installation takes effect during the current session. [Installer](install.sh)

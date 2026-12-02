@@ -16,17 +16,19 @@ IMAGES = (
 )
 
 
-def find_port(seconds):
+def find_port(seconds, usb_port=None):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         matches = [p.device for p in list_ports.comports()
-                   if (p.vid, p.pid, p.serial_number) == (0x1D6B, 0x0104, "ONNUTBOOT01")]
+                   if (p.vid, p.pid, p.serial_number) == (0x1D6B, 0x0104, "ONNUTBOOT01")
+                   and (usb_port is None or p.device == usb_port)]
         if len(matches) > 1:
             raise RuntimeError("Connect only the target tablet for the USB installer")
         if matches:
             return matches[0]
         time.sleep(0.5)
-    raise TimeoutError("The WM891S Ubuntu diagnostic USB interface did not appear")
+    suffix = f" on {usb_port}" if usb_port else ""
+    raise TimeoutError(f"The WM891S Ubuntu diagnostic USB interface did not appear{suffix}")
 
 
 def wait_line(port, pending, expected, seconds, quiet=False):
@@ -50,10 +52,10 @@ def wait_line(port, pending, expected, seconds, quiet=False):
             pending.extend(port.read(max(1, min(port.in_waiting, 16384))))
     raise TimeoutError(f"Waiting for {expected}, last partial line {bytes(pending[-200:])!r}")
 
-def read_allocation(destination, emulator_port):
+def read_allocation(destination, emulator_port, usb_port=None):
     if destination.exists():
         raise FileExistsError(destination)
-    endpoint = f"socket://127.0.0.1:{emulator_port}" if emulator_port else find_port(180)
+    endpoint = f"socket://127.0.0.1:{emulator_port}" if emulator_port else find_port(180, usb_port)
     with serial.serial_for_url(endpoint, baudrate=115200, timeout=30, write_timeout=10) as port:
         port.write(b"ONN-UT READ ALLOCATION\n")
         header = port.read_until(b"\n", 160).strip()
@@ -82,12 +84,14 @@ def main():
     group.add_argument("--install-volume", action="store_true", help="Populate the allocation bound to the booted installer")
     group.add_argument("--install-kernel-root", type=Path, metavar="ARCHIVE", help="Add the verified kernel-mountable Ubuntu system to the existing volume")
     group.add_argument("--read-allocation", type=Path, help="Save the allocation metadata from the read-only USB boot")
-    args.add_argument("--emulator-port", type=int, help="Local QEMU socket port")
+    connection = args.add_mutually_exclusive_group()
+    connection.add_argument("--port", metavar="USB_PORT", help="USB serial port from python -m serial.tools.list_ports")
+    connection.add_argument("--emulator-port", type=int, help="Local QEMU socket port")
     files = args.parse_args()
     if files.read_allocation:
         if files.ubuntu or files.image:
             args.error("The allocation reader takes only an output file")
-        read_allocation(files.read_allocation, files.emulator_port)
+        read_allocation(files.read_allocation, files.emulator_port, files.port)
         return
     if files.install_kernel_root:
         if files.ubuntu or files.image:
@@ -103,7 +107,7 @@ def main():
         with path.open("rb") as stream:
             if path.stat().st_size != size or hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 raise ValueError(f"Unexpected image {path}")
-    endpoint = f"socket://127.0.0.1:{files.emulator_port}" if files.emulator_port else find_port(180)
+    endpoint = f"socket://127.0.0.1:{files.emulator_port}" if files.emulator_port else find_port(180, files.port)
     with serial.serial_for_url(endpoint, baudrate=115200, timeout=1, write_timeout=45) as port:
         pending = bytearray()
         if hasattr(port, "set_buffer_size") and not files.emulator_port:

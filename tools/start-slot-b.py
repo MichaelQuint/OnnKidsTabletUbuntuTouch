@@ -9,9 +9,11 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--serial", required=True, help="Serial printed by fastboot devices")
+    parser.add_argument("--serial", required=True, help="Tablet serial from fastboot devices in bootloader mode")
     parser.add_argument("image", type=Path)
     args = parser.parse_args()
+    if not args.serial.strip():
+        parser.error("Enter the tablet serial shown by fastboot devices")
     image = args.image.resolve(strict=True)
     allowed = {"allocation-reader.img", "seed-install.img", "root-install.img", "ubuntu-boot.img"}
     if image.name not in allowed or image.stat().st_size != 33554432:
