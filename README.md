@@ -24,7 +24,7 @@ The installation images and Bluetooth runtime use Git LFS. A source ZIP or a che
 | Component | Status on the tested tablet |
 | --- | --- |
 | Display, touch and storage | Lomiri on the internal 800 × 1280 panel, Mali-G52 rendering, brightness control, touchscreen setup and persistent home verified. |
-| microSD | A 4 GB FAT32 card mounted automatically after physical reinsertion. Lomiri showed its storage notification and the tablet user could save, read and remove a file. A separate 8 GB card timed out during SD initialization. |
+| microSD | A 4 GB FAT32 card mounted automatically after physical reinsertion. Lomiri showed its storage notification and the tablet user could save, read and remove a file. |
 | Sound and sensors | Owner reports working sound. The fuel gauge, charging, accelerometer and ambient-light sensor reported data. Microphone and long-duration suspend remain unverified. |
 | Wi-Fi | NetworkManager detected up to 30 access points in the port tests. Those tests covered scanning only. |
 | Bluetooth | Stereo support is included. Ubuntu's Bluetooth controls power the MediaTek radio and discover nearby devices. The SBC audio path passed a simulated-speaker test. Playback on a physical accessory awaits confirmation. |
